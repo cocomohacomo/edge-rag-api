@@ -39,6 +39,25 @@ class MorphologicalGenerationTests(unittest.TestCase):
         ]
         self.assertEqual(bind_atoms(ledger, evidence), [])
 
+    def test_rejects_bindings_without_evidence_text(self):
+        ledger = [{
+            "attribute": "方式", "status": "supported", "values": ["SQLite"],
+            "bindings": [{
+                "value": "SQLite", "quote": "SQLite", "evidence_id": "E1",
+                "source": "doc", "start": 0, "end": 6,
+            }],
+        }]
+        self.assertEqual(bind_atoms(ledger), [])
+
+    def test_does_not_realize_unknown_internal_english_attribute(self):
+        atom = SemanticAtom("A1", "unmapped_internal_key", "SQLite", "E1", "SQLite", "doc")
+        self.assertEqual(compose_answer([atom]), "")
+
+    def test_build_clause_rejects_unknown_internal_english_attribute(self):
+        atom = SemanticAtom("A1", "unmapped_internal_key", "SQLite", "E1", "SQLite", "doc")
+        with self.assertRaises(ValueError):
+            build_clause(atom)
+
     def test_builds_explicit_graph_edges_and_bunsetsu(self):
         atom = SemanticAtom("A1", "対象者", "農業者", "E1", "農業者", "doc")
         nodes, edges = build_semantic_graph([atom])
