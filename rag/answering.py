@@ -805,16 +805,30 @@ def answer_with_pipeline(
     if morphological_realization:
         # Experimental deterministic path: validated evidence -> semantic atoms
         # -> explicit attribute/value graph -> bunsetsu/morpheme realization.
+        validated_names = set(attribute_validation.get("supported", []))
+        validated_attributes = [
+            item for item in attribute_ledger.get("attributes", [])
+            if item.get("attribute") in validated_names
+        ]
         atoms = bind_atoms(
-            attribute_ledger.get("attributes", []),
+            validated_attributes,
             attribute_ledger.get("evidence", []),
         )
         graph_nodes, graph_edges = build_semantic_graph(atoms)
         candidate = compose_answer(atoms)
+        # A deterministic candidate is complete only when every validated
+        # attribute has exactly one evidence-bound atom. Do not equate
+        # "non-empty output" with a completed answer.
+        atom_coverage_complete = len(atoms) == len(validated_names)
         gate = _evaluate_final_output(
             candidate, question, selected, attribute_ledger, attribute_validation,
-            completion_confirmed=True,
-        ) if candidate else {"passed": False, "checks": ["empty_morphological_candidate"]}
+            completion_confirmed=atom_coverage_complete,
+        ) if candidate and atom_coverage_complete else {
+            "passed": False,
+            "checks": ["empty_or_incomplete_semantic_atom_coverage"],
+            "supported_attribute_count": len(validated_names),
+            "admitted_atom_count": len(atoms),
+        }
         morphological_diagnostics = {
             "atom_count": len(atoms),
             "graph_node_count": len(graph_nodes),
