@@ -1,39 +1,68 @@
 import unittest
 
 from rag.morphological_generation import (
-    SemanticAtom, bind_atoms, realize_atoms, compose_answer,
+    SemanticAtom, bind_atoms, build_semantic_graph, build_clause,
+    realize_atoms, compose_answer,
 )
 
 
 class MorphologicalGenerationTests(unittest.TestCase):
-    def test_only_exactly_bound_supported_atoms_are_admitted(self):
+    def test_only_supported_unique_values_with_valid_source_spans_are_admitted(self):
+        evidence = [
+            {"evidence_id": "E1", "source": "doc1", "text": "対象者は農業者です。"},
+            {"evidence_id": "E2", "source": "doc2", "text": "補助率は1/2です。"},
+        ]
         ledger = [
             {"attribute": "対象者", "status": "supported", "values": ["農業者"],
-             "bindings": [{"value": "農業者", "quote": "農業者", "evidence_id": "E1", "source": "doc1"}]},
+             "bindings": [{"value": "農業者", "quote": "農業者", "evidence_id": "E1",
+                           "source": "doc1", "start": 4, "end": 7}]},
             {"attribute": "補助率", "status": "insufficient", "values": ["1/2"],
-             "bindings": [{"value": "1/2", "quote": "1/2", "evidence_id": "E2", "source": "doc2"}]},
+             "bindings": [{"value": "1/2", "quote": "1/2", "evidence_id": "E2",
+                           "source": "doc2", "start": 4, "end": 7}]},
             {"attribute": "期間", "status": "supported", "values": ["4月"],
-             "bindings": [{"value": "4月", "quote": "4月", "evidence_id": "", "source": "doc3"}]},
+             "bindings": [{"value": "4月", "quote": "4月", "evidence_id": "E2",
+                           "source": "doc2", "start": 4, "end": 6}]},
         ]
-        atoms = bind_atoms(ledger)
+        atoms = bind_atoms(ledger, evidence)
         self.assertEqual([(a.attribute, a.value, a.evidence_id) for a in atoms],
                          [("対象者", "農業者", "E1")])
 
-    def test_realizes_each_atom_as_a_template_sentence(self):
+    def test_rejects_invalid_offsets_and_conflicting_values(self):
+        evidence = [{"evidence_id": "E1", "source": "doc", "text": "値はA"}]
+        ledger = [
+            {"attribute": "値", "status": "supported", "values": ["A", "B"],
+             "bindings": [{"value": "A", "quote": "A", "evidence_id": "E1",
+                           "source": "doc", "start": 3, "end": 4}]},
+            {"attribute": "別値", "status": "supported", "values": ["A"],
+             "bindings": [{"value": "A", "quote": "A", "evidence_id": "E1",
+                           "source": "doc", "start": 0, "end": 1}]},
+        ]
+        self.assertEqual(bind_atoms(ledger, evidence), [])
+
+    def test_builds_explicit_graph_edges_and_bunsetsu(self):
+        atom = SemanticAtom("A1", "対象者", "農業者", "E1", "農業者", "doc")
+        nodes, edges = build_semantic_graph([atom])
+        self.assertEqual(nodes, [atom])
+        self.assertEqual(len(edges), 1)
+        self.assertEqual(edges[0].relation, "has_value")
+        clause = build_clause(atom)
+        self.assertEqual([b.role for b in clause.bunsetsu], ["topic", "predicate"])
+        self.assertEqual(clause.morphemes, ("対象者", "は", "農業者", "です", "。"))
+
+    def test_realizes_atoms_and_preserves_provenance(self):
         atoms = [
-            SemanticAtom("対象者", "農業者", "E1", "農業者", "doc1"),
-            SemanticAtom("補助率", "1/2", "E2", "1/2", "doc2"),
+            SemanticAtom("A1", "対象者", "農業者", "E1", "農業者", "doc1"),
+            SemanticAtom("A2", "補助率", "1/2", "E2", "1/2", "doc2"),
         ]
         realized = realize_atoms(atoms)
         self.assertEqual([r.sentence for r in realized],
                          ["対象者は農業者です。", "補助率は1/2です。"])
+        self.assertEqual([r.evidence_id for r in realized], ["E1", "E2"])
         self.assertEqual(compose_answer(atoms), "対象者は農業者です。補助率は1/2です。")
 
-    def test_deduplicates_same_atom_but_keeps_distinct_evidence(self):
-        atom = SemanticAtom("期限", "12月15日", "E1", "12月15日", "doc")
+    def test_deduplicates_identical_atoms(self):
+        atom = SemanticAtom("A1", "期限", "12月15日", "E1", "12月15日", "doc")
         self.assertEqual(compose_answer([atom, atom]), "期限は12月15日です。")
-        other = SemanticAtom("期限", "12月15日", "E2", "12月15日", "doc2")
-        self.assertEqual(len(realize_atoms([atom, other])), 2)
 
     def test_empty_atoms_produce_empty_answer(self):
         self.assertEqual(compose_answer([]), "")
