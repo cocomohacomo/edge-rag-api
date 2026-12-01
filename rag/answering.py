@@ -31,6 +31,11 @@ except ImportError:  # direct execution via rag/cli.py
                                  missing_supported_attributes, validate_answer_claims)
     from core import japanese_terms
 
+try:
+    from .morphological_generation import bind_atoms, build_semantic_graph, compose_answer
+except ImportError:  # direct execution via rag/cli.py
+    from morphological_generation import bind_atoms, build_semantic_graph, compose_answer
+
 
 ABSTAIN = "関連する根拠が十分ではないため、回答できません。"
 
@@ -771,6 +776,7 @@ def answer_with_pipeline(
     prefer_evidence_assembly: bool = False,
     force_generation: bool = True,
     prompt_style: str = "rwkv7_fewshot",
+    morphological_realization: bool = False,
 ) -> dict:
     """Evidence gate -> mandatory-by-default LLM loop -> validated result.
 
@@ -794,6 +800,46 @@ def answer_with_pipeline(
                 "attribute_ledger": attribute_ledger,
                 "attribute_validation": attribute_validation,
                 "progress": build_progress_summary(plan, validated=False)}
+
+    morphological_diagnostics = None
+    if morphological_realization:
+        # Experimental deterministic path: validated evidence -> semantic atoms
+        # -> explicit attribute/value graph -> bunsetsu/morpheme realization.
+        atoms = bind_atoms(
+            attribute_ledger.get("attributes", []),
+            attribute_ledger.get("evidence", []),
+        )
+        graph_nodes, graph_edges = build_semantic_graph(atoms)
+        candidate = compose_answer(atoms)
+        gate = _evaluate_final_output(
+            candidate, question, selected, attribute_ledger, attribute_validation,
+            completion_confirmed=True,
+        ) if candidate else {"passed": False, "checks": ["empty_morphological_candidate"]}
+        morphological_diagnostics = {
+            "atom_count": len(atoms),
+            "graph_node_count": len(graph_nodes),
+            "graph_edge_count": len(graph_edges),
+            "candidate": candidate,
+            "final_output_gate": gate,
+        }
+        if gate.get("passed"):
+            return {
+                "answer": candidate,
+                "status": "morphological_assembled",
+                "reason": "validated_semantic_atoms_realized_deterministically",
+                "retrieval": decision,
+                "generation_rounds": [],
+                "missing_slots": [],
+                "answer_plan": plan,
+                "attribute_ledger": attribute_ledger,
+                "attribute_validation": attribute_validation,
+                "morphological_diagnostics": morphological_diagnostics,
+                "attribute_completeness": gate.get("completeness"),
+                "attribute_claim_validation": gate.get("claims"),
+                "final_output_gate": {"passed": True, "checks": gate.get("checks", [])},
+                "independent_claim_validation": gate.get("independent_claim_validation"),
+                "progress": build_progress_summary(plan, validated=True),
+            }
 
     # Deterministic fast path: if every requested attribute and relation is
     # uniquely supported, answer directly from the validated evidence ledger.
