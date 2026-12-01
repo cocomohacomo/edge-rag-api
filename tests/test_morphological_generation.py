@@ -67,6 +67,18 @@ class MorphologicalGenerationTests(unittest.TestCase):
     def test_empty_atoms_produce_empty_answer(self):
         self.assertEqual(compose_answer([]), "")
 
+    def test_opt_in_rag_path_returns_only_final_gate_approved_morphological_answer(self):
+        from rag.answering import answer_with_pipeline
+        hits = [{"score": 0.9, "source": "manual.md", "text": "方式はSQLite FTS5です。"}]
+        result = answer_with_pipeline(
+            "方式は何ですか？", hits,
+            generator=None, morphological_realization=True,
+        )
+        self.assertEqual(result["status"], "morphological_assembled")
+        self.assertEqual(result["answer"], "方式はSQLite FTS5です。")
+        self.assertTrue(result["final_output_gate"]["passed"])
+        self.assertEqual(result["morphological_diagnostics"]["atom_count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
