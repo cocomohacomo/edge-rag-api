@@ -126,6 +126,24 @@ def build_semantic_graph(atoms: Sequence[SemanticAtom]) -> tuple[list[SemanticAt
     return nodes, edges
 
 
+_ATTRIBUTE_LABELS = {
+    "owner": "担当者",
+    "deadline": "提出期限",
+    "method": "方式",
+    "device": "端末",
+    "memory": "メモリ",
+    "target": "対象",
+    "period": "期間",
+    "cost": "費用",
+    "location": "場所",
+    "date": "日付",
+}
+
+
+def _display_attribute(attribute: str) -> str:
+    return _ATTRIBUTE_LABELS.get(attribute, attribute)
+
+
 def _attribute_particle(attribute: str) -> str:
     """Conservative topic marking; avoid pretending to solve arbitrary case frames."""
     if attribute.endswith(("を", "に", "へ", "で", "から", "まで")):
@@ -135,10 +153,11 @@ def _attribute_particle(attribute: str) -> str:
 
 def build_clause(atom: SemanticAtom) -> Clause:
     """Create a minimal bunsetsu/morpheme plan for an attribute-value assertion."""
-    particle = _attribute_particle(atom.attribute)
-    subject = Bunsetsu(atom.attribute + particle, "topic", atom.atom_id)
+    label = _display_attribute(atom.attribute)
+    particle = _attribute_particle(label)
+    subject = Bunsetsu(label + particle, "topic", atom.atom_id)
     predicate = Bunsetsu(atom.value + "です", "predicate", atom.atom_id)
-    morphemes = (atom.attribute, particle, atom.value, "です", "。")
+    morphemes = (label, particle, atom.value, "です", "。")
     return Clause(
         attribute=atom.attribute, value=atom.value, evidence_id=atom.evidence_id,
         bunsetsu=(subject, predicate), morphemes=morphemes,
