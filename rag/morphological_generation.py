@@ -7,7 +7,7 @@ ledger and does not claim to be a full Japanese morphological analyzer.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Mapping, Sequence
+from typing import Iterable, Mapping, Sequence\nimport re
 
 
 @dataclass(frozen=True)
@@ -90,15 +90,7 @@ def bind_atoms(attributes: Iterable[dict], evidence: Iterable[dict] = ()) -> lis
         for binding in item.get("bindings", []):
             # Ledger must supply offsets and evidence text. No fallback to
             # string-only matching is allowed at this admission boundary.
-            if evidence_by_id and _valid_binding(binding, value, evidence_by_id):
-                valid.append(binding)
-            elif not evidence_by_id and (
-                binding.get("value") == value and binding.get("quote") == value
-                and binding.get("evidence_id") and binding.get("source")
-                and "start" in binding and "end" in binding
-            ):
-                # Compatibility for isolated unit fixtures; production should
-                # always pass the evidence collection.
+            if _valid_binding(binding, value, evidence_by_id):
                 valid.append(binding)
         if not valid:
             continue
@@ -141,7 +133,13 @@ _ATTRIBUTE_LABELS = {
 
 
 def _display_attribute(attribute: str) -> str:
-    return _ATTRIBUTE_LABELS.get(attribute, attribute)
+    # User-facing labels must be Japanese or explicitly localized. An unknown
+    # internal key is not safe to expose as a natural-language noun.
+    if attribute in _ATTRIBUTE_LABELS:
+        return _ATTRIBUTE_LABELS[attribute]
+    if re.search(r"[ぁ-んァ-ヶ一-龯]", attribute):
+        return attribute
+    return ""
 
 
 def _attribute_particle(attribute: str) -> str:
@@ -154,6 +152,8 @@ def _attribute_particle(attribute: str) -> str:
 def build_clause(atom: SemanticAtom) -> Clause:
     """Create a minimal bunsetsu/morpheme plan for an attribute-value assertion."""
     label = _display_attribute(atom.attribute)
+    if not label:
+        raise ValueError("attribute requires a Japanese display label: " + atom.attribute)
     particle = _attribute_particle(label)
     subject = Bunsetsu(label + particle, "topic", atom.atom_id)
     predicate = Bunsetsu(atom.value + "です", "predicate", atom.atom_id)
@@ -186,6 +186,8 @@ def realize_atoms(atoms: Iterable[SemanticAtom]) -> list[RealizedAtom]:
         if key in seen:
             continue
         if not atom.attribute.strip() or not atom.value.strip() or not atom.evidence_id:
+            continue
+        if not _display_attribute(atom.attribute):
             continue
         seen.add(key)
         result.append(realize_clause(build_clause(atom)))
