@@ -38,6 +38,24 @@ class Bunsetsu:
 
 
 @dataclass(frozen=True)
+class CaseSlot:
+    """A typed slot in a minimal Japanese assertion frame."""
+    role: str
+    surface: str
+    atom_id: str
+    evidence_id: str
+
+
+@dataclass(frozen=True)
+class PredicateFrame:
+    """Explicit copular assertion; no causal, conditional, or temporal inference."""
+    predicate: str
+    polarity: str
+    case_slots: tuple[CaseSlot, ...]
+    evidence_id: str
+
+
+@dataclass(frozen=True)
 class Clause:
     attribute: str
     value: str
@@ -150,15 +168,30 @@ def _attribute_particle(attribute: str) -> str:
     return "は"
 
 
-def build_clause(atom: SemanticAtom) -> Clause:
-    """Create a minimal bunsetsu/morpheme plan for an attribute-value assertion."""
+def build_predicate_frame(atom: SemanticAtom) -> PredicateFrame:
+    """Build an explicit attribute=value frame with evidence on every slot."""
     label = _display_attribute(atom.attribute)
     if not label:
         raise ValueError("attribute requires a Japanese display label: " + atom.attribute)
-    particle = _attribute_particle(label)
-    subject = Bunsetsu(label + particle, "topic", atom.atom_id)
-    predicate = Bunsetsu(atom.value + "です", "predicate", atom.atom_id)
-    morphemes = (label, particle, atom.value, "です", "。")
+    return PredicateFrame(
+        predicate="copular_assertion",
+        polarity="positive",
+        case_slots=(
+            CaseSlot("topic", label, atom.atom_id, atom.evidence_id),
+            CaseSlot("value", atom.value, atom.atom_id, atom.evidence_id),
+        ),
+        evidence_id=atom.evidence_id,
+    )
+
+
+def build_clause(atom: SemanticAtom) -> Clause:
+    """Realize only a validated, positive attribute-value assertion."""
+    frame = build_predicate_frame(atom)
+    topic, value = frame.case_slots
+    particle = _attribute_particle(topic.surface)
+    subject = Bunsetsu(topic.surface + particle, "topic", atom.atom_id)
+    predicate = Bunsetsu(value.surface + "です", "predicate", atom.atom_id)
+    morphemes = (topic.surface, particle, value.surface, "です", "。")
     return Clause(
         attribute=atom.attribute, value=atom.value, evidence_id=atom.evidence_id,
         bunsetsu=(subject, predicate), morphemes=morphemes,
