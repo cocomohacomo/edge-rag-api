@@ -1,7 +1,7 @@
 import unittest
 
 from rag.morphological_generation import (
-    SemanticAtom, bind_atoms, build_semantic_graph, build_clause,
+    SemanticAtom, bind_atoms, build_semantic_graph, build_clause, build_predicate_frame,
     realize_atoms, compose_answer,
 )
 
@@ -64,6 +64,11 @@ class MorphologicalGenerationTests(unittest.TestCase):
         self.assertEqual(nodes, [atom])
         self.assertEqual(len(edges), 1)
         self.assertEqual(edges[0].relation, "has_value")
+        frame = build_predicate_frame(atom)
+        self.assertEqual(frame.predicate, "copular_assertion")
+        self.assertEqual(frame.polarity, "positive")
+        self.assertEqual([slot.role for slot in frame.case_slots], ["topic", "value"])
+        self.assertTrue(all(slot.evidence_id == "E1" for slot in frame.case_slots))
         clause = build_clause(atom)
         self.assertEqual([b.role for b in clause.bunsetsu], ["topic", "predicate"])
         self.assertEqual(clause.morphemes, ("対象者", "は", "農業者", "です", "。"))
