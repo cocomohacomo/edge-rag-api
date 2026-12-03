@@ -61,9 +61,14 @@ class MorphologicalGenerationTests(unittest.TestCase):
     def test_builds_explicit_graph_edges_and_bunsetsu(self):
         atom = SemanticAtom("A1", "対象者", "農業者", "E1", "農業者", "doc")
         nodes, edges = build_semantic_graph([atom])
-        self.assertEqual(nodes, [atom])
+        self.assertEqual([(n.node_id, n.kind, n.text) for n in nodes], [
+            ("A1:attribute", "attribute", "対象者"),
+            ("A1:value", "value", "農業者"),
+        ])
         self.assertEqual(len(edges), 1)
         self.assertEqual(edges[0].relation, "has_value")
+        self.assertEqual(edges[0].source_atom_id, nodes[0].node_id)
+        self.assertEqual(edges[0].target_atom_id, nodes[1].node_id)
         frame = build_predicate_frame(atom)
         self.assertEqual(frame.predicate, "copular_assertion")
         self.assertEqual(frame.polarity, "positive")
