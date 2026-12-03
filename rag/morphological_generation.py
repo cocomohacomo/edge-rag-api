@@ -23,6 +23,15 @@ class SemanticAtom:
 
 
 @dataclass(frozen=True)
+class SemanticGraphNode:
+    node_id: str
+    kind: str
+    text: str
+    atom_id: str
+    evidence_id: str
+
+
+@dataclass(frozen=True)
 class SemanticEdge:
     source_atom_id: str
     relation: str
@@ -122,18 +131,25 @@ def bind_atoms(attributes: Iterable[dict], evidence: Iterable[dict] = ()) -> lis
     return atoms
 
 
-def build_semantic_graph(atoms: Sequence[SemanticAtom]) -> tuple[list[SemanticAtom], list[SemanticEdge]]:
-    """Build only explicit attribute-value edges, not inferred cross-attribute links."""
-    nodes = list(atoms)
-    edges = [
-        SemanticEdge(
-            source_atom_id=f"{atom.atom_id}:attribute",
+def build_semantic_graph(
+    atoms: Sequence[SemanticAtom],
+) -> tuple[list[SemanticGraphNode], list[SemanticEdge]]:
+    """Build explicit attribute/value nodes; never infer cross-atom relations."""
+    nodes: list[SemanticGraphNode] = []
+    edges: list[SemanticEdge] = []
+    for atom in atoms:
+        attribute_id = f"{atom.atom_id}:attribute"
+        value_id = f"{atom.atom_id}:value"
+        nodes.extend((
+            SemanticGraphNode(attribute_id, "attribute", atom.attribute, atom.atom_id, atom.evidence_id),
+            SemanticGraphNode(value_id, "value", atom.value, atom.atom_id, atom.evidence_id),
+        ))
+        edges.append(SemanticEdge(
+            source_atom_id=attribute_id,
             relation="has_value",
-            target_atom_id=f"{atom.atom_id}:value",
+            target_atom_id=value_id,
             evidence_id=atom.evidence_id,
-        )
-        for atom in nodes
-    ]
+        ))
     return nodes, edges
 
 
