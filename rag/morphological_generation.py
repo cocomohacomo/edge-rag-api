@@ -7,7 +7,8 @@ ledger and does not claim to be a full Japanese morphological analyzer.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Mapping, Sequence\nimport re
+from typing import Iterable, Mapping, Sequence
+import re
 
 
 @dataclass(frozen=True)
