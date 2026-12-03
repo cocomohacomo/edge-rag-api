@@ -78,6 +78,21 @@ class MorphologicalGenerationTests(unittest.TestCase):
         self.assertEqual([b.role for b in clause.bunsetsu], ["topic", "predicate"])
         self.assertEqual(clause.morphemes, ("対象者", "は", "農業者", "です", "。"))
 
+    def test_graph_does_not_infer_relations_between_atoms(self):
+        atoms = [
+            SemanticAtom("A1", "担当者", "田中", "E1", "田中", "doc1"),
+            SemanticAtom("A2", "提出期限", "12月15日", "E2", "12月15日", "doc2"),
+        ]
+        nodes, edges = build_semantic_graph(atoms)
+        node_ids = {node.node_id for node in nodes}
+        self.assertEqual(len(nodes), 4)
+        self.assertEqual(len(edges), 2)
+        self.assertTrue(all(edge.source_atom_id in node_ids for edge in edges))
+        self.assertTrue(all(edge.target_atom_id in node_ids for edge in edges))
+        self.assertEqual({edge.evidence_id for edge in edges}, {"E1", "E2"})
+        self.assertTrue(all(edge.source_atom_id.split(":")[0] ==
+                            edge.target_atom_id.split(":")[0] for edge in edges))
+
     def test_realizes_atoms_and_preserves_provenance(self):
         atoms = [
             SemanticAtom("A1", "対象者", "農業者", "E1", "農業者", "doc1"),
