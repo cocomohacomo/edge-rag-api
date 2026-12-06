@@ -5,6 +5,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rag.core import Store
 from rag.answering import answer_with_pipeline, generation_budget, _missing_slots, _missing_relations, _generation_contamination_reason, _prompt_question, _is_continuation_prompt
+from rag.quality_metrics import evaluate_attribute_completeness
+from rag.semantic_constraints import validate_semantic_constraints
 from rag.retrieval_v2 import search_with_diagnostics
 
 CASES = [
@@ -16,6 +18,10 @@ CASES = [
     {"id":"audio-01","topic":"音声認識","question":"音声認識の実行方式とCPU要件を教えてください。","answer":"CPUのみでローカル実行","terms":["CPU","ローカル"],"source":"音声認識構成.md"},
     {"id":"memory-01","topic":"メモリ制約","question":"回答生成時に重視するメモリ制約は何ですか？","answer":"8GB RAM内でモデルと検索DBを共存","terms":["8GB","検索DB"],"source":"メモリ設計.md"},
     {"id":"index-01","topic":"索引","question":"検索インデックスはどのように構築しますか？","answer":"文書をチャンク化してFTS5に登録","terms":["チャンク","FTS5"],"source":"索引設計.md"},
+    {"id":"negative-01","topic":"否定","question":"外部GPUは必須ですか？","answer":"外部GPUを前提としない","terms":["外部GPU","前提としない"],"source":"端末要件.md"},
+    {"id":"condition-01","topic":"条件","question":"補助対象となる条件は何ですか？","answer":"申請書を提出した場合に限り補助対象","terms":["申請書","場合","補助対象"],"source":"補助条件.md"},
+    {"id":"quantity-01","topic":"数量","question":"補助率はいくらですか？","answer":"補助率は1/2","terms":["補助率","1/2"],"source":"補助金額.md"},
+    {"id":"deadline-01","topic":"期限","question":"申請書の提出期限はいつですか？","answer":"2026年12月20日まで","terms":["2026年12月20日","提出期限"],"source":"補助期限.md"},
 ]
 DOCS = [
 ("農地現状変更運用基準.md","農地の現状変更では、施工前に現況を確認し、耕作に適した表土を確保する。搬入土の品質、土壌の適正、排水性、施工後の営農可能性を確認する。表土の確保と土壌の適正を記録し、農業委員会が現地確認する。"),
@@ -26,6 +32,9 @@ DOCS = [
 ("音声認識構成.md","音声認識はCPUのみでローカル実行する。ネットワークやGPUを必須としない。"),
 ("メモリ設計.md","8GB RAM内でモデルと検索DBを共存させる。回答生成時のピークメモリを測定し、検索DBとモデルのメモリ競合を避ける。"),
 ("索引設計.md","登録文書をチャンク化してFTS5に登録する。チャンクには元文書名と位置情報を保持する。"),
+("補助条件.md","補助対象となるのは申請書を提出した場合に限る。申請書を提出しない場合は補助対象外とする。"),
+("補助金額.md","補助率は1/2とする。"),
+("補助期限.md","申請書の提出期限は2026年12月20日までとする。"),
 ]
 
 def get_json(url, payload=None, timeout=5):
@@ -84,7 +93,7 @@ def main():
         modes=("evidence_assembly","single_pass","semantic_continuation")
         stats={mode:{"requests":[],"facts":0,"statuses":{},"prompt_ms":[],"generation_ms":[],
                      "prompt_tps":[],"generation_tps":[],"continuations":0,"rounds":[],
-                     "generation_calls":0,"generated_tokens":0,"generation_eligible_cases":0,"generation_invoked_cases":0,
+                     "generation_calls":0,"generated_tokens":0,"generation_eligible_cases":0,"generation_invoked_cases":0,\n                     "semantic_valid_cases":0,"attribute_complete_count":0,"attribute_supported_count":0,
                      "plan_covered":0,"plan_total":0,"answer_covered":0,
                      "relation_covered":0,"relation_total":0,"contaminated_cases":0,
                      "contaminated_rounds":0,"rejected_deltas":0} for mode in modes}
@@ -133,6 +142,13 @@ def main():
                     total_ms=(time.perf_counter()-t)*1000
                     answer=result["answer"]; status=result["status"]
                     mode_stats=stats[mode]
+                    answer_ledger=result.get("attribute_ledger", {})
+                    answer_validation=result.get("attribute_validation", {})
+                    semantic_check=validate_semantic_constraints(answer, answer_ledger.get("evidence", []))
+                    completeness_check=evaluate_attribute_completeness(answer_ledger, answer_validation, answer)
+                    mode_stats["semantic_valid_cases"] += int(semantic_check["valid"])
+                    mode_stats["attribute_complete_count"] += int(completeness_check["complete_count"])
+                    mode_stats["attribute_supported_count"] += int(completeness_check["supported_count"])
                     mode_stats["requests"].append(total_ms)
                     mode_stats["statuses"][status]=mode_stats["statuses"].get(status,0)+1
                     mode_stats["generation_calls"] += generation_attempts
@@ -188,6 +204,8 @@ def main():
                         "answer":answer,"answer_status":status,"answer_reason":result["reason"],
                         "generation_contamination":[rd.get("contamination_reason") for rd in contamination_rounds],
                         "output_contamination":output_contamination,
+                        "semantic_constraint_validation":semantic_check,
+                        "attribute_completeness":completeness_check,
                         "output_defects":output_defects,
                         "expected_fact":case["answer"],
                         "fact_terms_found":sum(term.lower() in answer.lower() for term in case["terms"]),
@@ -222,6 +240,11 @@ def main():
                 "answer_relation_count":st["relation_total"],
                 "answer_status_counts":st["statuses"],
                 "contaminated_cases":st["contaminated_cases"],
+                "contamination_rate":round(st["contaminated_cases"]/len(CASES),4),
+                "semantic_constraint_preservation_rate":round(st["semantic_valid_cases"]/len(CASES),4),
+                "attribute_completeness_rate":(round(st["attribute_complete_count"]/st["attribute_supported_count"],4)
+                    if st["attribute_supported_count"] else None),
+                "attribute_supported_count":st["attribute_supported_count"],
                 "output_defect_counts":{key:sum(1 for row in rows if row["mode"]==mode and row.get("output_defects",{}).get(key)) for key in ("control_token_leak","prompt_header_echo","evidence_repetition","empty_output")},
                 "contaminated_rounds":st["contaminated_rounds"],
                 "rejected_deltas":st["rejected_deltas"],
