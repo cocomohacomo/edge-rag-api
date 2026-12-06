@@ -157,7 +157,11 @@ def _deadline_signature(text: str) -> tuple[dict, ...]:
     # A deadline word without an explicit date is still a required qualifier.
     if not values and re.search(r"期限|締切|期日", text or ""):
         values.append({"date": "", "role": "deadline_unspecified"})
-    return tuple(dict.fromkeys(tuple(sorted(item.items())) for item in values))
+    unique = []
+    for item in values:
+        if item not in unique:
+            unique.append(item)
+    return tuple(unique)
 
 
 def _best_evidence(claim: str, evidence: list[str]) -> tuple[str | None, float]:
