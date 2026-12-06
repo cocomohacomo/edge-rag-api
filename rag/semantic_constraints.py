@@ -101,8 +101,12 @@ def _polarity_signature(text: str) -> tuple[dict, ...]:
 
 def _condition_signature(text: str) -> tuple[dict, ...]:
     values = []
+    occupied = []
     for kind, pattern in _CONDITION_MARKERS:
         for match in pattern.finditer(text or ""):
+            if any(match.start() < end and match.end() > start for start, end in occupied):
+                continue
+            occupied.append(match.span())
             prefix = (text or "")[:match.start()]
             suffix = (text or "")[match.end():]
             left = re.split(r"[。！？!?;；]", prefix)[-1][-32:]
