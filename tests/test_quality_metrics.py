@@ -204,7 +204,7 @@ class AttributeCompletenessTests(unittest.TestCase):
             [{"source": "grant.md", "text": "補助率は1/2とする。", "score": 1.0}],
             generator=None, force_generation=False, prefer_evidence_assembly=True,
         )
-        self.assertEqual(result["status"], "evidence_assembled")
+        self.assertEqual(result["status"], "evidence_assembled", msg=str(result.get("evidence_assembly_diagnostics")) )
         self.assertIn("1/2", result["answer"])
         self.assertTrue(result["final_output_gate"]["passed"])
 
