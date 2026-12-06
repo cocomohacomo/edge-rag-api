@@ -60,8 +60,12 @@ def _normalize_clause(text: str) -> str:
 def _polarity_signature(text: str) -> tuple[dict, ...]:
     """Return predicate-scoped polarity, not merely a list of negation words."""
     signatures = []
+    occupied = []
     for category, pattern in _NEGATIVE_SUFFIXES:
         for match in pattern.finditer(text or ""):
+            if any(match.start() < end and match.end() > start for start, end in occupied):
+                continue
+            occupied.append(match.span())
             prefix = (text or "")[:match.start()]
             # Keep the predicate anchor and its object; discard only sentence lead-in.
             anchor = re.sub(r"^.*?(?:は|について|に関して)", "", prefix)
@@ -142,7 +146,7 @@ def _deadline_signature(text: str) -> tuple[dict, ...]:
         raw = re.sub(r"\s+", "", match.group(0))
         prefix = (text or "")[max(0, match.start() - 18):match.start()]
         suffix = (text or "")[match.end():match.end() + 12]
-        marker = "by" if re.search(r"までに|まで$", suffix) else (
+        marker = "by" if re.search(r"までに|まで", suffix) else (
             "deadline" if re.search(r"期限|締切|期日", prefix) else "date"
         )
         values.append({"date": raw, "role": marker})
