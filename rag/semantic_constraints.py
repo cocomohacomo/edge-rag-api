@@ -95,7 +95,11 @@ def validate_semantic_constraints(answer: str, evidence: Iterable[dict],
     claim_results = []
     failures = []
     for claim in _sentences(answer):
-        source, alignment = _best_evidence(claim, evidence_sentences)
+        # Provenance labels are metadata, not semantic claims; exclude them from
+        # alignment and literal checks so source filenames cannot dilute overlap
+        # or introduce accidental numeric claims.
+        semantic_claim = re.sub(r"[（(]出典\\s*[:：][^）)]*[）)]", "", claim).strip()
+        source, alignment = _best_evidence(semantic_claim, evidence_sentences)
         if source is None or alignment < min_alignment:
             claim_results.append({
                 "claim": claim, "evidence_alignment": round(alignment, 4),
@@ -105,13 +109,13 @@ def validate_semantic_constraints(answer: str, evidence: Iterable[dict],
             continue
 
         source_negation = _negation_signature(source)
-        claim_negation = _negation_signature(claim)
+        claim_negation = _negation_signature(semantic_claim)
         source_conditions = _condition_signature(source)
-        claim_conditions = _condition_signature(claim)
+        claim_conditions = _condition_signature(semantic_claim)
         source_quantities = _quantity_signature(source)
-        claim_quantities = _quantity_signature(claim)
+        claim_quantities = _quantity_signature(semantic_claim)
         source_deadlines = _deadline_signature(source)
-        claim_deadlines = _deadline_signature(claim)
+        claim_deadlines = _deadline_signature(semantic_claim)
 
         missing = []
         extra = []
