@@ -18,6 +18,10 @@ def main():
             "max_continuations", "documents", "queries")
     mismatches = {key: [left.get(key), right.get(key)] for key in keys
                   if left.get(key) != right.get(key)}
+    left_cases = [row.get("case") for row in left.get("cases", []) if row.get("mode") == "single_pass"]
+    right_cases = [row.get("case") for row in right.get("cases", []) if row.get("mode") == "single_pass"]
+    if left_cases != right_cases:
+        mismatches["case_order"] = [left_cases, right_cases]
     modes = {}
     for mode in ("single_pass", "semantic_continuation"):
         a = left["metrics_by_mode"][mode]
