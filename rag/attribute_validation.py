@@ -147,6 +147,8 @@ def build_composer_prompt(base_prompt: str, ledger: dict, validation: dict) -> s
         "期限は{deadline}です。」の形で構成する。\\n"
         "波括弧のプレースホルダー自体は最終回答に残さない。\\n"
         "4. 根拠にない説明や一般論を追加しない。回答本文だけを出力する。\\n"
+        "5. 否定・禁止・不要などの極性、条件・例外、数量と単位、日付・期限を原文どおり保持する。\\n"
+        "6. 条件付きの事実を無条件の断定に変えない。数量・期限を丸めたり換算したりしない。\\n"
     )
     return (base_prompt + "\nATTRIBUTE_BINDINGS_JSON (verified data only):\n"
             + json.dumps(allowed, ensure_ascii=False, separators=(",", ":"))

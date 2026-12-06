@@ -86,7 +86,7 @@ class AttributeCompletenessTests(unittest.TestCase):
             force_generation=False,
             prefer_evidence_assembly=True,
         )
-        self.assertEqual(result["status"], "evidence_assembled")
+        self.assertEqual(result["status"], "evidence_assembled", msg=str(result.get("evidence_assembly_diagnostics")))
         self.assertTrue(result["final_output_gate"]["passed"])
         self.assertIn("佐藤", result["answer"])
         self.assertIn("12月15日", result["answer"])
@@ -184,6 +184,39 @@ class AttributeCompletenessTests(unittest.TestCase):
             self.assertEqual(result["status"], "abstained")
             self.assertEqual(result["answer"], ABSTAIN)
             self.assertFalse(result["final_output_gate"]["passed"])
+
+    def test_attribute_value_without_its_label_is_not_complete(self):
+        result = evaluate_attribute_completeness(
+            self.ledger, self.validation, "会議録には佐藤と12月15日が記載されています。"
+        )
+        self.assertEqual(result["missing_supported_attributes"], ["owner", "deadline"])
+        self.assertEqual(result["completeness_rate"], 0.0)
+
+    def test_attribute_label_and_value_must_share_a_sentence(self):
+        result = evaluate_attribute_completeness(
+            self.ledger, self.validation, "担当者は佐藤です。期限は12月15日です。"
+        )
+        self.assertEqual(result["completeness_rate"], 1.0)
+
+    def test_quantity_attribute_assembly_preserves_fraction_and_label(self):
+        result = answer_with_pipeline(
+            "補助率はいくらですか？",
+            [{"source": "grant.md", "text": "補助率は1/2とする。", "score": 1.0}],
+            generator=None, force_generation=False, prefer_evidence_assembly=True,
+        )
+        self.assertEqual(result["status"], "evidence_assembled", msg=str(result.get("evidence_assembly_diagnostics")) )
+        self.assertIn("1/2", result["answer"])
+        self.assertTrue(result["final_output_gate"]["passed"])
+
+    def test_deadline_attribute_assembly_preserves_full_date(self):
+        result = answer_with_pipeline(
+            "提出期限はいつですか？",
+            [{"source": "grant.md", "text": "提出期限は2026年12月20日までとする。", "score": 1.0}],
+            generator=None, force_generation=False, prefer_evidence_assembly=True,
+        )
+        self.assertEqual(result["status"], "evidence_assembled")
+        self.assertIn("2026年12月20日", result["answer"])
+        self.assertTrue(result["final_output_gate"]["passed"])
 
 
 if __name__ == "__main__":
