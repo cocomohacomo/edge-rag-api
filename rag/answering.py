@@ -447,7 +447,13 @@ def assemble_evidence_answer(plan: dict) -> str | None:
         rendered = "、".join(values[:3])
         provenance = "、".join(sources[:2])
         suffix = f"（出典: {provenance}）" if provenance else ""
-        lines.append(f"{labels.get(slot, slot)}: {rendered}{suffix}")
+        label = labels.get(slot, slot)
+        if slot == "quantity":
+            quantity_labels = ("補助率", "上限額", "金額", "予算", "費用", "件数", "人数", "割合", "率", "数量")
+            evidence_text = " ".join(str(entry.get("evidence", "")) for entry in entries)
+            label = next((name for name in quantity_labels
+                          if name in str(plan.get("question", "")) or name in evidence_text), "数量")
+        lines.append(f"{label}: {rendered}{suffix}")
     for spec in plan.get("relation_requirements", []):
         entries = plan.get("relation_mapping", {}).get(spec["id"], [])
         if not entries:
