@@ -185,6 +185,19 @@ class AttributeCompletenessTests(unittest.TestCase):
             self.assertEqual(result["answer"], ABSTAIN)
             self.assertFalse(result["final_output_gate"]["passed"])
 
+    def test_attribute_value_without_its_label_is_not_complete(self):
+        result = evaluate_attribute_completeness(
+            self.ledger, self.validation, "会議録には佐藤と12月15日が記載されています。"
+        )
+        self.assertEqual(result["missing_supported_attributes"], ["owner", "deadline"])
+        self.assertEqual(result["completeness_rate"], 0.0)
+
+    def test_attribute_label_and_value_must_share_a_sentence(self):
+        result = evaluate_attribute_completeness(
+            self.ledger, self.validation, "担当者は佐藤です。期限は12月15日です。"
+        )
+        self.assertEqual(result["completeness_rate"], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()
