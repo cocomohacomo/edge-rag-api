@@ -2,20 +2,26 @@ name: BlackMamba CPU RAG E2E
 
 on:
   push:
-    branches: [feature/standalone-windows-rag]
+    branches: [main, feature/standalone-windows-rag]
     paths:
       - ".github/workflows/blackmamba-cpu-e2e.yml"
       - "benchmarks/rag_e2e_benchmark.py"
       - "benchmarks/rwkv7_prompt_ab.py"
       - "benchmarks/model_prompt_diagnostics.py"
+      - "benchmarks/evaluate_semantic_gold.py"
+      - "benchmarks/compare_model_e2e.py"
+      - "benchmarks/semantic_gold.jsonl"
       - "tests/**"
-      - ".github/workflows/rwkv7-model-benchmark.yml"
       - "rag/**"
   pull_request:
+    branches: [main]
     paths:
       - ".github/workflows/blackmamba-cpu-e2e.yml"
       - "benchmarks/rag_e2e_benchmark.py"
       - "benchmarks/rwkv7_prompt_ab.py"
+      - "benchmarks/evaluate_semantic_gold.py"
+      - "benchmarks/compare_model_e2e.py"
+      - "benchmarks/semantic_gold.jsonl"
       - "tests/**"
       - "rag/**"
   workflow_dispatch:
@@ -37,15 +43,13 @@ jobs:
           git -C llama.cpp checkout 8a5e8d8ae71394b27a3a0aa1810c2b4c0c8f3775
           git -C llama.cpp rev-parse HEAD
           grep -R -n blackmamba llama.cpp/src/llama-arch.cpp llama.cpp/src/llama-model.cpp
-      - name: Build CPU llama.cpp fork
-        run: |
-          cmake -S llama.cpp -B llama.cpp/build -DGGML_NATIVE=OFF -DGGML_OPENMP=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF
-          cmake --build llama.cpp/build --config Release -j 4 --target llama-server
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Run complete Python unit test suite
         run: python -m unittest discover -s tests -v
+      - name: Evaluate semantic Gold corpus
+        run: python benchmarks/evaluate_semantic_gold.py --gold benchmarks/semantic_gold.jsonl --output semantic-gold-results.json
       - name: Download BlackMamba 1.5B GGUF
         run: |
           python -m pip install --upgrade huggingface_hub
@@ -78,6 +82,12 @@ jobs:
             --port 8082 \
             --output rwkv7-rag-e2e-results.json \
             --server-log rwkv7-server.log
+      - name: Verify paired model benchmark configuration and compare metrics
+        run: |
+          python benchmarks/compare_model_e2e.py \
+            --blackmamba blackmamba-rag-e2e-results.json \
+            --rwkv7 rwkv7-rag-e2e-results.json \
+            --output model-e2e-comparison.json
       - name: Run RWKV7 G1l prompt A/B benchmark
         run: |
           python benchmarks/rwkv7_prompt_ab.py \
@@ -89,11 +99,11 @@ jobs:
             --port 8083 \
             --output rwkv7-prompt-ab.json \
             --server-log rwkv7-prompt-ab-server.log
-      - name: Upload BlackMamba diagnostics (even on failure)
+      - name: Upload paired E2E diagnostics (even on failure)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: blackmamba-rag-e2e-diagnostics
+          name: paired-model-rag-e2e
           path: |
             blackmamba-rag-e2e-results.json
             blackmamba-server.log
@@ -103,4 +113,6 @@ jobs:
             rwkv7-server.log
             rwkv7-prompt-ab.json
             rwkv7-prompt-ab-server.log
+            model-e2e-comparison.json
+            semantic-gold-results.json
           if-no-files-found: warn
