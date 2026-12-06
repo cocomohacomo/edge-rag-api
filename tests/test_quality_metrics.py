@@ -198,6 +198,26 @@ class AttributeCompletenessTests(unittest.TestCase):
         )
         self.assertEqual(result["completeness_rate"], 1.0)
 
+    def test_quantity_attribute_assembly_preserves_fraction_and_label(self):
+        result = answer_with_pipeline(
+            "補助率はいくらですか？",
+            [{"source": "grant.md", "text": "補助率は1/2とする。", "score": 1.0}],
+            generator=None, force_generation=False, prefer_evidence_assembly=True,
+        )
+        self.assertEqual(result["status"], "evidence_assembled")
+        self.assertIn("1/2", result["answer"])
+        self.assertTrue(result["final_output_gate"]["passed"])
+
+    def test_deadline_attribute_assembly_preserves_full_date(self):
+        result = answer_with_pipeline(
+            "提出期限はいつですか？",
+            [{"source": "grant.md", "text": "提出期限は2026年12月20日までとする。", "score": 1.0}],
+            generator=None, force_generation=False, prefer_evidence_assembly=True,
+        )
+        self.assertEqual(result["status"], "evidence_assembled")
+        self.assertIn("2026年12月20日", result["answer"])
+        self.assertTrue(result["final_output_gate"]["passed"])
+
 
 if __name__ == "__main__":
     unittest.main()
