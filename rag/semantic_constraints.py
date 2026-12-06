@@ -10,8 +10,6 @@ from typing import Iterable
 
 
 _NEGATION_GROUPS = (
-    ("ない", "なく", "ません", "ず", "ぬ", "不要", "不可", "禁止", "できない", "しない"),
-    ("除く", "除外", "除き", "除外する"),
 )
 _NEGATION_RE = re.compile(
     r"できません|できない|必要としない|必要ない|不要|不可|禁止|除外|除く|除き|"
@@ -24,7 +22,7 @@ _CONDITION_RE = re.compile(
 _QUANTITY_RE = re.compile(
     r"\d+\s*/\s*\d+|(?<![A-Za-z0-9])\d+(?:[.,]\d+)?\s*(?:億円|万円|千円|円|％|%|GB|MB|GiB|MiB|"
     r"TB|KB|日間|週間|か月|ヶ月|月|年|時間|時|分|秒|件|人|個|回|台|倍|本|枚|"
-    r"km|m|cm|kg|g|\u00b0C)?|\d+\s*/\s*\d+",
+    r"km|m|cm|kg|g|\u00b0C)? ,
     re.I,
 )
 _DEADLINE_RE = re.compile(
