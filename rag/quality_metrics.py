@@ -22,15 +22,38 @@ def _claim_tokens(text: str) -> list[str]:
     return list(dict.fromkeys(tokens))
 
 
+_ATTRIBUTE_ALIASES = {
+    "owner": ("担当者", "責任者", "氏名", "担当"),
+    "deadline": ("提出期限", "期限", "締切", "期日"),
+    "device": ("端末", "CPU", "プロセッサ"),
+    "memory": ("メモリ", "RAM", "容量"),
+    "method": ("方式", "方法", "構成", "手段"),
+    "quantity": ("数量", "件数", "人数", "割合", "率"),
+    "budget": ("予算", "費用", "金額"),
+    "target": ("対象者", "対象"),
+    "period": ("期間",),
+    "location": ("場所", "地域", "住所"),
+    "date": ("日付", "日程"),
+}
+
+
+def attribute_value_present(name: str, value: str, answer: str) -> bool:
+    """Require a supported value and its attribute label in the same answer sentence."""
+    aliases = _ATTRIBUTE_ALIASES.get(str(name), (str(name),))
+    for sentence in re.split(r"(?<=[。！？!?])\\s*|\\n+", answer or ""):
+        if value in sentence and any(alias and alias in sentence for alias in aliases):
+            return True
+    return False
+
+
 def missing_supported_attributes(ledger: dict, validation: dict, answer: str) -> list[str]:
-    """Return only supported attributes whose exact bound value is absent."""
-    text = answer or ""
+    """Return supported attributes not expressed with both their label and exact value."""
     by_name = {str(item.get("attribute", "")): item for item in ledger.get("attributes", [])}
     missing = []
     for name in validation.get("supported", []):
         values = [str(value) for value in by_name.get(name, {}).get("values", [])
                   if value is not None and str(value)]
-        if len(values) != 1 or values[0] not in text:
+        if len(values) != 1 or not attribute_value_present(str(name), values[0], answer or ""):
             missing.append(str(name))
     return missing
 
@@ -131,7 +154,7 @@ def validate_answer_claims(answer: str, ledger: dict, validation: dict,
         item = by_name.get(str(name), {})
         values = [str(value) for value in item.get("values", []) if value is not None]
         bindings = item.get("bindings", [])
-        present = bool(values and values[0] in text)
+        present = bool(values and attribute_value_present(str(name), values[0], text))
         source_ids = []
         if values:
             for binding in bindings:
