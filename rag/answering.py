@@ -26,10 +26,12 @@ try:
     from .quality_metrics import (evaluate_attribute_completeness, validate_attribute_claims,
                                   missing_supported_attributes, validate_answer_claims)
     from .core import japanese_terms
+    from .semantic_constraints import validate_semantic_constraints
 except ImportError:  # direct execution via rag/cli.py
     from quality_metrics import (evaluate_attribute_completeness, validate_attribute_claims,
                                  missing_supported_attributes, validate_answer_claims)
     from core import japanese_terms
+    from semantic_constraints import validate_semantic_constraints
 
 try:
     from .morphological_generation import bind_atoms, build_semantic_graph, compose_answer
@@ -733,6 +735,7 @@ def _evaluate_final_output(
     )
     claims = validate_attribute_claims(text, attribute_ledger, attribute_validation)
     independent = validate_answer_claims(text, attribute_ledger, attribute_validation)
+    semantic_constraints = validate_semantic_constraints(text, attribute_ledger.get("evidence", []))
     missing_slots = list(dict.fromkeys(
         missing_supported_attributes(attribute_ledger, attribute_validation, text)
         + _missing_slots(question, text, selected)
@@ -744,6 +747,7 @@ def _evaluate_final_output(
         "attributes_valid": attributes_valid,
         "claims_valid": claims["valid"],
         "claims_independently_supported": independent["valid"],
+        "semantic_constraints_preserved": semantic_constraints["valid"],
         "attributes_complete": (
             completeness["completeness_rate"] == 1.0
             if completeness["supported_count"] else True
@@ -760,6 +764,7 @@ def _evaluate_final_output(
         "completeness": completeness,
         "claims": claims,
         "independent_claim_validation": independent,
+        "semantic_constraint_validation": semantic_constraints,
         "missing_slots": missing_slots,
         "missing_relations": missing_relations,
     }
