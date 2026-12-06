@@ -269,7 +269,7 @@ def _required_slots(question: str) -> dict[str, re.Pattern]:
         slots["memory"] = re.compile(r"\d+(?:\.\d+)?\s*(?:GB|MB|GiB|MiB|RAM)", re.I)
     if re.search(r"方式|方法|構成|どうやって|何を使", q):
         slots["method"] = re.compile(r"方式|方法|構成|使用|利用|実行|FTS5|2-gram|CPU|ローカル|オフライン")
-    if re.search(r"何件|何人|何個|何回|何％|割合|数値|件数|人数", q):
+    if re.search(r"何件|何人|何個|何回|何％|割合|数値|件数|人数|補助率|上限額|金額|予算|費用", q):
         slots["quantity"] = re.compile(r"\d+(?:[.,]\d+)?")
     if re.search(r"場所|地域|住所|どこ", q):
         slots["location"] = re.compile(r"場所|地域|住所|市|町|村|県")
