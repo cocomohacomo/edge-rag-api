@@ -860,6 +860,7 @@ def answer_with_pipeline(
                 "progress": build_progress_summary(plan, validated=True),
             }
 
+    evidence_assembly_diagnostics = None
     # Deterministic fast path: if every requested attribute and relation is
     # uniquely supported, answer directly from the validated evidence ledger.
     # Explicit force_generation callers retain the model-only path for A/B tests.
@@ -869,6 +870,7 @@ def answer_with_pipeline(
             assembled, question, selected, attribute_ledger, attribute_validation,
             completion_confirmed=True,
         )
+        evidence_assembly_diagnostics = {"candidate": assembled, "final_output_gate": assembled_gate}
         if assembled_gate["passed"]:
             return {
                 "answer": assembled,
@@ -891,6 +893,7 @@ def answer_with_pipeline(
         return {"answer": ABSTAIN, "status": "generation_unavailable",
                 "reason": ("forced_generation_requires_generator" if force_generation else "llm_generation_required"), "retrieval": decision,
                 "generation_rounds": 0, "answer_plan": plan,
+                "evidence_assembly_diagnostics": evidence_assembly_diagnostics,
                 "progress": build_progress_summary(plan, validated=False)}
 
     base_prompt = build_composer_prompt(build_evidence_prompt(question, selected), attribute_ledger, attribute_validation)
