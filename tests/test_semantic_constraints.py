@@ -100,6 +100,34 @@ class SemanticConstraintTests(unittest.TestCase):
         self.assertFalse(gate["checks"]["semantic_constraints_preserved"])
         self.assertFalse(gate["passed"])
 
+    def test_contamination_recovery_uses_one_compact_retry_and_never_leaks_echo(self):
+        from rag.answering import answer_with_pipeline
+
+        responses = iter([
+            "質問: 方式は何ですか？\\n根拠: 方式はSQLite FTS5です。",
+            "方式はSQLite FTS5です。",
+        ])
+        calls = []
+
+        def generate(prompt):
+            calls.append(prompt)
+            return next(responses)
+
+        result = answer_with_pipeline(
+            "方式は何ですか？",
+            [{"source": "search.md", "text": "方式はSQLite FTS5です。", "score": 1.0}],
+            generator=generate,
+            continuation=False,
+            force_generation=True,
+        )
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result["status"], "generated")
+        self.assertEqual(result["reason"], "contamination_recovered")
+        self.assertEqual(result["answer"], "方式はSQLite FTS5です。")
+        self.assertTrue(result["final_output_gate"]["passed"])
+        self.assertEqual(result["generation_rounds"][0]["state"], "contaminated")
+        self.assertEqual(result["generation_rounds"][1]["retry_type"], "contamination_recovery")
+
 
 if __name__ == "__main__":
     unittest.main()
