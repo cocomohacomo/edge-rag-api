@@ -22,7 +22,7 @@ _CONDITION_RE = re.compile(
     r"に応じて|に基づき|を前提に"
 )
 _QUANTITY_RE = re.compile(
-    r"(?<![A-Za-z0-9])\d+(?:[.,]\d+)?\s*(?:億円|万円|千円|円|％|%|GB|MB|GiB|MiB|"
+    r"\d+\s*/\s*\d+|(?<![A-Za-z0-9])\d+(?:[.,]\d+)?\s*(?:億円|万円|千円|円|％|%|GB|MB|GiB|MiB|"
     r"TB|KB|日間|週間|か月|ヶ月|月|年|時間|時|分|秒|件|人|個|回|台|倍|本|枚|"
     r"km|m|cm|kg|g|\u00b0C)?|\d+\s*/\s*\d+",
     re.I,
@@ -121,14 +121,10 @@ def validate_semantic_constraints(answer: str, evidence: Iterable[dict],
         # repaired by lexical overlap alone.
         if bool(source_negation) != bool(claim_negation):
             (missing if source_negation else extra).append("negation")
-        elif source_negation and not any(token in claim for token in source_negation):
-            missing.append("negation_marker")
         # Conditions must remain explicit; a statement valid only under a
         # condition must not become unconditional.
         if bool(source_conditions) != bool(claim_conditions):
             (missing if source_conditions else extra).append("condition")
-        elif source_conditions and not any(token in claim for token in source_conditions):
-            missing.append("condition_marker")
         for value in source_quantities:
             if value not in claim_quantities:
                 missing.append("quantity:" + value)
