@@ -572,11 +572,14 @@ class CoreTests(unittest.TestCase):
             "会議の担当者と提出期限は？", hits, generator,
             continuation=True, max_continuations=2, force_generation=True,
         )
-        self.assertEqual(len(prompts), 1)
+        self.assertEqual(len(prompts), 2)
         self.assertEqual(result["status"], "generation_contaminated")
         self.assertEqual(result["answer"], ABSTAIN)
         self.assertEqual(result["generation_rounds"][0]["state"], "contaminated")
         self.assertEqual(result["generation_rounds"][0]["contamination_reason"], "control_tag")
+        self.assertEqual(result["generation_rounds"][1]["state"], "contaminated")
+        self.assertEqual(result["generation_rounds"][1]["retry_type"], "contamination_recovery")
+        self.assertNotIn("現在までに確定した回答", prompts[1])
 
     def test_prompt_has_no_output_control_markers(self):
         prompt = build_evidence_prompt("担当者は？", [
