@@ -478,7 +478,7 @@ def _slot_values(slot: str, evidence: str) -> list[str]:
         "deadline": r"(?:\d{1,4}年)?\d{1,2}月\d{1,2}日|\d{1,2}月\d{1,2}日",
         "device": r"i[3579]-?\d{3,5}[A-Za-z]?|Windows\s*\d+|CPU(?:のみ)?",
         "memory": r"\d+(?:\.\d+)?\s*(?:GB|MB|GiB|MiB|RAM)",
-        "quantity": r"\d+(?:[.,]\d+)?",
+        "quantity": r"\d+\s*/\s*\d+|\d+(?:[.,]\d+)?\s*(?:億円|万円|千円|円|％|%|GB|MB|GiB|MiB|件|人|個|回|台|倍)?",
         "method": r"SQLite FTS5|FTS5|2-gram|BM25|n-gram|ベクトル検索|ローカル実行|CPUのみ",
         "url": r"""https?://[^\s<>"'、。]+""",
         "path": r"(?<![A-Za-z0-9./:])(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+",
