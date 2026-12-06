@@ -86,7 +86,7 @@ class AttributeCompletenessTests(unittest.TestCase):
             force_generation=False,
             prefer_evidence_assembly=True,
         )
-        self.assertEqual(result["status"], "evidence_assembled")
+        self.assertEqual(result["status"], "evidence_assembled", msg=str(result.get("evidence_assembly_diagnostics")))
         self.assertTrue(result["final_output_gate"]["passed"])
         self.assertIn("佐藤", result["answer"])
         self.assertIn("12月15日", result["answer"])
