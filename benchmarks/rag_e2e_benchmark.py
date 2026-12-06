@@ -94,7 +94,7 @@ def main():
         stats={mode:{"requests":[],"facts":0,"statuses":{},"prompt_ms":[],"generation_ms":[],
                      "prompt_tps":[],"generation_tps":[],"continuations":0,"rounds":[],
                      "generation_calls":0,"generated_tokens":0,"generation_eligible_cases":0,"generation_invoked_cases":0,
-                     "semantic_valid_cases":0,"attribute_complete_count":0,"attribute_supported_count":0,
+                     "semantic_valid_cases":0,"attribute_complete_count":0,"attribute_supported_count":0,\n                     "contamination_attempt_cases":0,"recovered_contamination_cases":0,
                      "plan_covered":0,"plan_total":0,"answer_covered":0,
                      "relation_covered":0,"relation_total":0,"contaminated_cases":0,
                      "contaminated_rounds":0,"rejected_deltas":0} for mode in modes}
@@ -161,7 +161,7 @@ def main():
                                        if isinstance(rd, dict) and rd.get("state") == "rejected_delta"]
                     mode_stats["contaminated_rounds"] += len(contamination_rounds)
                     mode_stats["rejected_deltas"] += len(rejected_rounds)
-                    mode_stats["contaminated_cases"] += int(bool(contamination_rounds))
+                    mode_stats["contamination_attempt_cases"] += int(bool(contamination_rounds))\n                    mode_stats["contaminated_cases"] += int(bool(contamination_rounds) and status == "generation_contaminated")\n                    mode_stats["recovered_contamination_cases"] += int(bool(contamination_rounds) and status == "generated")
                     output_contamination = _generation_contamination_reason(answer, case["question"])
                     control_markers = ("<|im_start|>", "<|im_end|>", "<|endoftext|>", "[INST]", "[/INST]", "<<SYS>>")
                     prompt_headers = ("質問:", "質問本文", "参照資料", "回答本文", "回答:")
@@ -241,6 +241,8 @@ def main():
                 "answer_relation_count":st["relation_total"],
                 "answer_status_counts":st["statuses"],
                 "contaminated_cases":st["contaminated_cases"],
+                "contamination_attempt_cases":st["contamination_attempt_cases"],
+                "recovered_contamination_cases":st["recovered_contamination_cases"],
                 "contamination_rate":round(st["contaminated_cases"]/len(CASES),4),
                 "semantic_constraint_preservation_rate":round(st["semantic_valid_cases"]/len(CASES),4),
                 "attribute_completeness_rate":(round(st["attribute_complete_count"]/st["attribute_supported_count"],4)
