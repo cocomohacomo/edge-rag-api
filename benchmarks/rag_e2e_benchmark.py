@@ -93,7 +93,8 @@ def main():
         modes=("evidence_assembly","single_pass","semantic_continuation")
         stats={mode:{"requests":[],"facts":0,"statuses":{},"prompt_ms":[],"generation_ms":[],
                      "prompt_tps":[],"generation_tps":[],"continuations":0,"rounds":[],
-                     "generation_calls":0,"generated_tokens":0,"generation_eligible_cases":0,"generation_invoked_cases":0,\n                     "semantic_valid_cases":0,"attribute_complete_count":0,"attribute_supported_count":0,
+                     "generation_calls":0,"generated_tokens":0,"generation_eligible_cases":0,"generation_invoked_cases":0,
+                     "semantic_valid_cases":0,"attribute_complete_count":0,"attribute_supported_count":0,
                      "plan_covered":0,"plan_total":0,"answer_covered":0,
                      "relation_covered":0,"relation_total":0,"contaminated_cases":0,
                      "contaminated_rounds":0,"rejected_deltas":0} for mode in modes}
