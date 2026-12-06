@@ -1,6 +1,7 @@
 import unittest
 
 from rag.semantic_constraints import validate_semantic_constraints
+from rag.answering import _evaluate_final_output
 
 
 class SemanticConstraintTests(unittest.TestCase):
@@ -72,6 +73,32 @@ class SemanticConstraintTests(unittest.TestCase):
             "提出期限は12月15日までです。",
         )
         self.assertFalse(result["valid"])
+
+    def test_final_output_gate_rejects_negation_loss(self):
+        evidence = [{"evidence_id": "E1", "source": "spec.md",
+                     "text": "外部GPUを前提としない。"}]
+        gate = _evaluate_final_output(
+            "外部GPUを前提とします。", "外部GPUの要件は？",
+            [{"source": "spec.md", "text": evidence[0]["text"], "score": 1.0}],
+            {"evidence": evidence, "attributes": []},
+            {"supported": [], "insufficient": [], "has_conflict": False},
+            completion_confirmed=True,
+        )
+        self.assertFalse(gate["checks"]["semantic_constraints_preserved"])
+        self.assertFalse(gate["passed"])
+
+    def test_final_output_gate_rejects_condition_loss(self):
+        evidence = [{"evidence_id": "E1", "source": "rules.md",
+                     "text": "申請した場合は補助対象です。"}]
+        gate = _evaluate_final_output(
+            "補助対象です。", "補助対象となる条件は？",
+            [{"source": "rules.md", "text": evidence[0]["text"], "score": 1.0}],
+            {"evidence": evidence, "attributes": []},
+            {"supported": [], "insufficient": [], "has_conflict": False},
+            completion_confirmed=True,
+        )
+        self.assertFalse(gate["checks"]["semantic_constraints_preserved"])
+        self.assertFalse(gate["passed"])
 
 
 if __name__ == "__main__":
