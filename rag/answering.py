@@ -481,7 +481,7 @@ def build_progress_summary(plan: dict, *, validated: bool = False) -> dict:
 def _slot_values(slot: str, evidence: str) -> list[str]:
     patterns = {
         "owner": r"(?:担当者|責任者|氏名)\s*(?:は|:|：)?\s*([一-龥ぁ-んァ-ヶA-Za-z]{2,8}?)(?:です|さん|氏|が|に|へ|を|まで|[。,.、]|$)",
-        "deadline": r"(?:\d{1,4}年)?\d{1,2}月\d{1,2}日|\d{1,2}月\d{1,2}日",
+        "deadline": r"(?:\d{1,4}年)?\d{1,2}月\d{1,2}日(?:までに|まで)?|\d{1,2}月\d{1,2}日(?:までに|まで)?",
         "device": r"i[3579]-?\d{3,5}[A-Za-z]?|Windows\s*\d+|CPU(?:のみ)?",
         "memory": r"\d+(?:\.\d+)?\s*(?:GB|MB|GiB|MiB|RAM)",
         "quantity": r"\d+\s*/\s*\d+|\d+(?:[.,]\d+)?\s*(?:億円|万円|千円|円|％|%|GB|MB|GiB|MiB|件|人|個|回|台|倍)?",

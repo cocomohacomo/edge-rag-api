@@ -2,7 +2,7 @@ name: Offline RAG Prototype Tests
 
 on:
   push:
-    branches: [feature/standalone-windows-rag, feature/rag-quality-gates-v2]
+    branches: [main, feature/standalone-windows-rag, feature/rag-quality-gates-v2]
   pull_request:
     branches: [main, feature/rwkv7-adaptive-generation-budget]
 
@@ -16,3 +16,12 @@ jobs:
           python-version: '3.11'
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+      - name: Evaluate semantic Gold corpus
+        run: python benchmarks/evaluate_semantic_gold.py --gold benchmarks/semantic_gold.jsonl --output semantic-gold-results.json
+      - name: Upload semantic Gold metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semantic-gold-metrics
+          path: semantic-gold-results.json
+          if-no-files-found: warn

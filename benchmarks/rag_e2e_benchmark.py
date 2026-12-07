@@ -279,7 +279,7 @@ def main():
                 "p95_nearest_rank":round(sorted(retrieval_ms)[max(0,math.ceil(.95*len(retrieval_ms))-1)],3),
                 "max":round(max(retrieval_ms),3)},
             "retrieval_source_hit_rate":round(retrieval_hits/len(CASES),4),
-            "retrieval_channel_candidate_counts":{key:sum(int(row.get("retrieval_diagnostics",{}).get("channels",{}).get(key,{}).get("candidate_count",0)) for row in rows if row["mode"]=="single") for key in ("fts5_bm25","bigram","exact_match")},
+            "retrieval_channel_candidate_counts":{key:sum(int(row.get("retrieval_diagnostics",{}).get("channels",{}).get(key,{}).get("candidate_count",0)) for row in rows if row["mode"]=="single_pass") for key in ("fts5_bm25","bigram","exact_match")},
             "metrics_by_mode":metrics_by_mode,"server_memory_mb":mem,"cases":rows,
             "limitations":["Synthetic 8-document corpus and 8 fixed questions; not a human-rated benchmark.",
                 "Forced-generation invocation rate is calculated only for cases passing the retrieval gate; rejected-evidence cases are reported separately.",
