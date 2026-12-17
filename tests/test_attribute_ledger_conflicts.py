@@ -41,6 +41,27 @@ class AttributeLedgerConflictTests(unittest.TestCase):
         self.assertTrue(result["has_conflict"])
         self.assertEqual(result["supported"], [])
 
+    def test_multiple_method_facets_are_insufficient_not_conflicting(self):
+        hits = [{"source": "spec.md", "text": "CPUのみでローカル実行する方式を採用する。"}]
+        ledger = {
+            "question": "実行方式は？",
+            "requirements": ["method"],
+            "evidence_mapping": {
+                "method": [{
+                    "evidence_id": "E1",
+                    "source": "spec.md",
+                    "values": ["CPUのみ", "ローカル実行"],
+                }]
+            },
+        }
+        built = build_attribute_ledger(ledger, hits)
+        result = validate_attribute_ledger(built)
+
+        self.assertEqual(built["attributes"][0]["status"], "insufficient")
+        self.assertFalse(result["has_conflict"])
+        self.assertEqual(result["supported"], [])
+        self.assertEqual(result["insufficient"], ["method"])
+
     def test_same_value_repeated_across_passages_remains_supported(self):
         hits = [
             {"source": "minutes-a.md", "text": "担当者は佐藤です。"},
