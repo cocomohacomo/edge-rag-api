@@ -39,8 +39,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y build-essential cmake git libcurl4-openssl-dev
       - name: Checkout BlackMamba-capable llama.cpp fork and pin
         run: |
-          git clone https://github.com/1bit-MONSTER/llama.cpp.git llama.cpp
-          git -C llama.cpp checkout 8a5e8d8ae71394b27a3a0aa1810c2b4c0c8f3775
+          git clone --depth 1 --branch 1bit/hrx-vulkan-patched --single-branch https://github.com/1bit-MONSTER/llama.cpp.git llama.cpp
+          git -C llama.cpp checkout 7951d9cc0e9289b6ee8e1fe6fc6cc2403f5e2c49
           git -C llama.cpp rev-parse HEAD
           grep -R -n blackmamba llama.cpp/src/llama-arch.cpp llama.cpp/src/llama-model.cpp
       - name: Build CPU llama.cpp fork
