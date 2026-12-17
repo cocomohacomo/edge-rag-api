@@ -62,7 +62,7 @@ def build_attribute_ledger(plan: dict, hits: Iterable[dict]) -> dict:
         independent_evidence_ids = {
             evidence_id for ids in value_evidence.values() for evidence_id in ids
         }
-        conflict = len(value_evidence) > 1 and len(independent_evidence_ids) > 1
+        # A singular answer attribute cannot be marked supported when its evidence\n        # binds multiple distinct values, even if both values occur in one passage.\n        # Keep repeated agreement across passages valid; only value disagreement\n        # creates a conflict.\n        conflict = len(value_evidence) > 1
         status = "insufficient" if not bindings else ("conflict" if conflict else "supported")
         attributes.append({
             "attribute": name,
