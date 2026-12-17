@@ -25,7 +25,7 @@ class AttributeLedgerConflictTests(unittest.TestCase):
 
         self.assertEqual(ledger["attributes"][0]["status"], "conflict")
         self.assertTrue(result["has_conflict"])
-        self.assertEqual(result["conflict"] if "conflict" in result else result["attributes"][0]["status"], "conflict")
+        self.assertEqual(result["attributes"][0]["status"], "conflict")
         self.assertEqual(result["supported"], [])
         self.assertEqual(result["insufficient"], [])
 
