@@ -59,11 +59,16 @@ def build_attribute_ledger(plan: dict, hits: Iterable[dict]) -> dict:
         value_evidence = {}
         for binding in bindings:
             value_evidence.setdefault(binding["value"], set()).add(binding["evidence_id"])
-        # A singular answer attribute cannot be marked supported when its evidence
-        # binds multiple distinct values, even if both values occur in one passage.
-        # Repeated agreement across passages remains supported.
-        conflict = len(value_evidence) > 1
-        status = "insufficient" if not bindings else ("conflict" if conflict else "supported")
+        # Some requirements (for example method, quantity, URL and path) can
+        # legitimately contain multiple facets. Keep those unresolved rather than
+        # misclassifying them as contradictory. Singular identity/date/device slots
+        # become conflicts when distinct values are bound.
+        singular = name in {"owner", "deadline", "device", "memory", "location"}
+        conflict = singular and len(value_evidence) > 1
+        status = (
+            "insufficient" if not bindings or (len(value_evidence) > 1 and not conflict)
+            else ("conflict" if conflict else "supported")
+        )
         attributes.append({
             "attribute": name,
             "status": status,
