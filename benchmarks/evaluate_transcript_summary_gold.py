@@ -58,6 +58,22 @@ def _behavior_errors(ledger, summary, expected: dict) -> list[str]:
         wanted = expected[key]
         if actual != (sorted(wanted) if key == "position_types" else wanted):
             errors.append(f"{key} expected={wanted} actual={actual}")
+    if "action_owner_deadline_null_count" in expected:
+        actual = sum(item.owner is None and item.deadline is None
+                     for item in structured.action_items)
+        wanted = expected["action_owner_deadline_null_count"]
+        if actual != wanted:
+            errors.append(f"action_owner_deadline_null_count expected={wanted} actual={actual}")
+    if "expected_statuses" in expected:
+        actual = sorted(claim.status for claim in ledger.claims)
+        wanted = sorted(expected["expected_statuses"])
+        if actual != wanted:
+            errors.append(f"claim_statuses expected={wanted} actual={actual}")
+    if "expected_relations" in expected:
+        actual = sorted(relation.relation for relation in ledger.relations)
+        wanted = sorted(expected["expected_relations"])
+        if actual != wanted:
+            errors.append(f"claim_relations expected={wanted} actual={actual}")
     # Every emitted summary item must retain a valid reference into the original transcript.
     if any(not item.evidence for item in summary.narrative_summary):
         errors.append("narrative item without evidence")
