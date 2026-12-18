@@ -30,13 +30,15 @@ class ValidationReport:
 
 
 _NUMBER_RE = re.compile(r"[-+]?\d+(?:[.,]\d+)?(?:%|％)?")
-_QUANTITY_RE = re.compile(r"\\d+(?:/\\d+)?(?:\\.\\d+)?(?:GB|MB|KB|TB|万円|千円|円|％|%|人|件|回|日|か月|ヶ月|月|年|時間|分|秒|km|m|kg|g|台|個)")\n_DEADLINE_OPERATOR_RE = re.compile(r"(?:まで|以内|以降|以前|までに)")\n_DATE_RE = re.compile(
+_QUANTITY_RE = re.compile(r"\d+(?:/\d+)?(?:\.\d+)?(?:GB|MB|KB|TB|万円|千円|円|％|%|人|件|回|日|か月|ヶ月|月|年|時間|分|秒|km|m|kg|g|台|個)")
+_DEADLINE_OPERATOR_RE = re.compile(r"(?:まで|以内|以降|以前|までに)")
+_DATE_RE = re.compile(
     r"(?:令和|平成|昭和)?\d{1,4}年(?:\d{1,2}月)?(?:\d{1,2}日)?"
     r"|\d{1,2}月\d{1,2}日"
     r"|(?:来月|再来月|今月|今年|来年|年度末|月末|年末|\d{1,2}月末)"
 )
 _NEGATION_RE = re.compile(
-    r"(?:ない|ません|不要|禁止|できません|しない|なく|ぬ|不可|禁止)"
+    r"(?:ない|ません|不要|禁止|できません|しない|なく|ぬ|不可)"
 )
 _CONDITION_RE = re.compile(
     r"(?:場合|とき|際|ならば|なら|れば|たら|に応じて|を条件に|条件付き)"
@@ -142,3 +144,12 @@ def validate_summary(
         checked_claim_count=len(represented_ids),
         checked_evidence_ref_count=checked_refs,
     )
+            source_deadline_ops = _text_tokens(_DEADLINE_OPERATOR_RE, source_text)
+            output_deadline_ops = _text_tokens(_DEADLINE_OPERATOR_RE, output_text)
+            if source_deadline_ops != output_deadline_ops:
+                issues.append(ValidationIssue(
+                    "deadline_operator_mismatch",
+                    "期限の境界表現（まで・以内・以降など）が一致しません。",
+                    claim_id,
+                ))
+
