@@ -198,5 +198,46 @@ class SummaryComposerTests(unittest.TestCase):
         self.assertEqual((actions[1].owner, actions[1].deadline), (None, None))
 
 
+    def test_correction_from_different_speaker_does_not_supersede_prior_claim(self):
+        _, ledger, result = self._compose({
+            "transcript_id": "meeting-cross-speaker-correction",
+            "segments": [
+                {"segment_id": "s1", "speaker_id": "spk1", "text": "開始日は4月です。"},
+                {"segment_id": "s2", "speaker_id": "spk1", "text": "訂正します。"},
+                {"segment_id": "s3", "speaker_id": "spk2", "text": "開始日は5月です。"},
+            ],
+        })
+        original = next(claim for claim in ledger.claims if claim.text == "開始日は4月です。")
+        self.assertEqual(original.status, "supported")
+        self.assertFalse(any(r.relation == "corrects" for r in ledger.relations))
+        self.assertEqual(len(result.narrative_summary), 3)
+
+    def test_pending_correction_expires_when_speaker_changes(self):
+        _, ledger, _ = self._compose({
+            "transcript_id": "meeting-expired-correction",
+            "segments": [
+                {"segment_id": "s1", "speaker_id": "spk1", "text": "開始日は4月です。"},
+                {"segment_id": "s2", "speaker_id": "spk1", "text": "訂正します。"},
+                {"segment_id": "s3", "speaker_id": "spk2", "text": "別件を確認します。"},
+                {"segment_id": "s4", "speaker_id": "spk1", "text": "開始日は5月です。"},
+            ],
+        })
+        original = next(claim for claim in ledger.claims if claim.text == "開始日は4月です。")
+        self.assertEqual(original.status, "supported")
+        self.assertFalse(any(r.relation == "corrects" for r in ledger.relations))
+
+    def test_withdrawal_from_different_speaker_does_not_withdraw_prior_claim(self):
+        _, ledger, _ = self._compose({
+            "transcript_id": "meeting-cross-speaker-withdrawal",
+            "segments": [
+                {"segment_id": "s1", "speaker_id": "spk1", "text": "開始日は4月です。"},
+                {"segment_id": "s2", "speaker_id": "spk2", "text": "撤回します。"},
+            ],
+        })
+        original = next(claim for claim in ledger.claims if claim.text == "開始日は4月です。")
+        self.assertEqual(original.status, "supported")
+        self.assertFalse(any(r.relation == "withdraws" for r in ledger.relations))
+
+
 if __name__ == "__main__":
     unittest.main()
