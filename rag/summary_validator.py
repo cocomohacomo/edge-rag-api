@@ -30,7 +30,7 @@ class ValidationReport:
 
 
 _NUMBER_RE = re.compile(r"[-+]?\d+(?:[.,]\d+)?(?:%|％)?")
-_DATE_RE = re.compile(
+_QUANTITY_RE = re.compile(r"\\d+(?:/\\d+)?(?:\\.\\d+)?(?:GB|MB|KB|TB|万円|千円|円|％|%|人|件|回|日|か月|ヶ月|月|年|時間|分|秒|km|m|kg|g|台|個)")\n_DEADLINE_OPERATOR_RE = re.compile(r"(?:まで|以内|以降|以前|までに)")\n_DATE_RE = re.compile(
     r"(?:令和|平成|昭和)?\d{1,4}年(?:\d{1,2}月)?(?:\d{1,2}日)?"
     r"|\d{1,2}月\d{1,2}日"
     r"|(?:来月|再来月|今月|今年|来年|年度末|月末|年末|\d{1,2}月末)"
@@ -96,8 +96,8 @@ def validate_summary(
             output_conditions = _text_tokens(_CONDITION_RE, output_text)
             if source_conditions != output_conditions:
                 issues.append(ValidationIssue("condition_omission", "原文の条件表現が要約文から失われています。", claim_id))
-            required_values = _text_tokens(_NUMBER_RE, source_text) | _text_tokens(_DATE_RE, source_text)
-            output_values = _text_tokens(_NUMBER_RE, output_text) | _text_tokens(_DATE_RE, output_text)
+            required_values = (_text_tokens(_NUMBER_RE, source_text) | _text_tokens(_DATE_RE, source_text) | _text_tokens(_QUANTITY_RE, source_text))
+            output_values = (_text_tokens(_NUMBER_RE, output_text) | _text_tokens(_DATE_RE, output_text) | _text_tokens(_QUANTITY_RE, output_text))
             missing_values = required_values - output_values
             if missing_values:
                 issues.append(ValidationIssue(
