@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
-from rag.summary_composer import SummaryResult
+from rag.summary_composer import SummaryResult, compose_summary
 from rag.transcript_ledger import TranscriptLedger
 from rag.transcript_schema import TranscriptInput, validate_evidence_refs
 
@@ -152,3 +152,19 @@ def validate_summary(
         checked_claim_count=len(represented_ids),
         checked_evidence_ref_count=checked_refs,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class ValidatedSummary:
+    summary: SummaryResult
+    validation: ValidationReport
+
+
+def compose_validated_summary(
+    ledger: TranscriptLedger,
+    transcript: TranscriptInput,
+) -> ValidatedSummary:
+    """Run the canonical composer followed by the independent validator."""
+    summary = compose_summary(ledger)
+    report = validate_summary(ledger, summary, transcript)
+    return ValidatedSummary(summary=summary, validation=report)
