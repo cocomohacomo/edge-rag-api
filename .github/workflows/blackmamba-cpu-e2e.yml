@@ -13,14 +13,11 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - ".github/workflows/blackmamba-cpu-e2e.yml"
       - "benchmarks/rag_e2e_benchmark.py"
       - "benchmarks/rwkv7_prompt_ab.py"
       - "benchmarks/evaluate_semantic_gold.py"
       - "benchmarks/compare_model_e2e.py"
       - "benchmarks/semantic_gold.jsonl"
-      - "tests/**"
-      - "rag/**"
   workflow_dispatch:
 
 permissions:
