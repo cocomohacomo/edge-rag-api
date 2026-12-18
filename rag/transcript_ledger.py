@@ -108,6 +108,9 @@ def build_transcript_ledger(
                 evidence=(_evidence(item),),
             )
 
+            if pending_correction_target is not None and pending_correction_target.speaker_id != claim.speaker_id:
+                pending_correction_target = None
+
             if pending_correction_target is not None and pending_correction_target.speaker_id == claim.speaker_id:
                 claims[claims.index(pending_correction_target)] = _with_status(
                     pending_correction_target, "superseded"
