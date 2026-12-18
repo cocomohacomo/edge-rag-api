@@ -67,6 +67,14 @@ def _behavior_errors(ledger, summary, expected: dict) -> list[str]:
         wanted_target = expected.get("condition_target")
         if actual_target != wanted_target:
             errors.append(f"condition_target expected={wanted_target!r} actual={actual_target!r}")
+    if "action_owner" in expected or "action_deadline" in expected:
+        action = structured.action_items[0] if structured.action_items else None
+        actual_owner = action.owner if action else None
+        actual_deadline = action.deadline if action else None
+        if actual_owner != expected.get("action_owner"):
+            errors.append(f"action_owner expected={expected.get('action_owner')!r} actual={actual_owner!r}")
+        if actual_deadline != expected.get("action_deadline"):
+            errors.append(f"action_deadline expected={expected.get('action_deadline')!r} actual={actual_deadline!r}")
     if "action_owner_deadline_null_count" in expected:
         actual = sum(item.owner is None and item.deadline is None
                      for item in structured.action_items)
