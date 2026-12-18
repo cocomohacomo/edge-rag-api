@@ -57,6 +57,16 @@ def _behavior_errors(ledger, summary, expected: dict) -> list[str]:
         wanted = expected[key]
         if actual != (sorted(wanted) if key == "position_types" else wanted):
             errors.append(f"{key} expected={wanted} actual={actual}")
+    if "condition_parts" in expected:
+        actual_conditions = structured.conditions
+        actual_parts = list(actual_conditions[0].condition_parts) if actual_conditions else []
+        wanted_parts = expected["condition_parts"]
+        if actual_parts != wanted_parts:
+            errors.append(f"condition_parts expected={wanted_parts} actual={actual_parts}")
+        actual_target = actual_conditions[0].applies_to if actual_conditions else None
+        wanted_target = expected.get("condition_target")
+        if actual_target != wanted_target:
+            errors.append(f"condition_target expected={wanted_target!r} actual={actual_target!r}")
     if "action_owner_deadline_null_count" in expected:
         actual = sum(item.owner is None and item.deadline is None
                      for item in structured.action_items)
