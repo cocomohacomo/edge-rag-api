@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
-from rag.transcript_normalizer import NormalizedTranscript, SentenceSpan
+from rag.transcript_normalizer import NormalizedTranscript
 from rag.utterance_analyzer import UtteranceAnalysis, analyze_utterances
 
 
@@ -35,7 +35,7 @@ _STOP_TERMS = frozenset({
     "確認", "対応", "必要", "予定", "場合", "資料", "以上", "以下",
     "自分", "皆さん", "こちら", "それぞれ",
 })
-_TOPIC_SHIFT_RE = re.compile(r"(?:話題を変え|次の議題|別件ですが| בנושא|さて次に|続いて)")
+_TOPIC_SHIFT_RE = re.compile(r"(?:話題を変え|次の議題|別件ですが|さて次に|続いて)")
 _DEFAULT_GAP_MS = 180_000
 
 
@@ -70,8 +70,7 @@ def segment_topics(
 
     flattened: list[TopicUtterance] = []
     for normalized in transcript.segments:
-        analyses = analyze_utterances(normalized.sentences)
-        for analysis in analyses:
+        for analysis in analyze_utterances(normalized.sentences):
             flattened.append(TopicUtterance(
                 analysis=analysis,
                 speaker_id=normalized.segment.speaker_id,
