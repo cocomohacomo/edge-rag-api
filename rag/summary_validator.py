@@ -29,7 +29,7 @@ class ValidationReport:
     checked_evidence_ref_count: int
 
 
-_NUMBER_RE = re.compile(r"(?<![\\w])[-+]?\\d+(?:[.,]\\d+)?(?:%|％)?")
+_NUMBER_RE = re.compile(r"[-+]?\\d+(?:[.,]\\d+)?(?:%|％)?")
 _DATE_RE = re.compile(
     r"(?:令和|平成|昭和)?\\d{1,4}年(?:\\d{1,2}月)?(?:\\d{1,2}日)?"
     r"|\\d{1,2}月\\d{1,2}日"
