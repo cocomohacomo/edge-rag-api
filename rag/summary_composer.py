@@ -134,8 +134,8 @@ def _condition_attributes(claim: LedgerClaim) -> ConditionSummary | None:
 
 
 _OWNER_PATTERNS = (
-    re.compile(r"担当は(?P<owner>[^、。！？!?]{1,24}?)(?:さん|氏)?(?:です|とします|にします)"),
-    re.compile(r"(?P<owner>[^、。！？!?]{1,20}?)(?:さん|氏)が担当(?:します|です)"),
+    re.compile(r"担当は(?P<owner>[^、。！？!?]{1,24}?(?:さん|氏)?)(?:です|とします|にします)"),
+    re.compile(r"(?P<owner>[^、。！？!?]{1,20}?(?:さん|氏))が担当(?:します|です)"),
 )
 _DEADLINE_RE = re.compile(
     r"(?P<deadline>(?:(?:20\d{2}年)?\d{1,2}月\d{1,2}日|"
