@@ -57,6 +57,24 @@ class SummaryComposerTests(unittest.TestCase):
         self.assertEqual(result.structured_summary.decisions, ())
         self.assertEqual(result.structured_summary.topics[0].claim_ids, ("claim-000001",))
 
+    def test_explicit_agreement_and_disagreement_remain_speaker_positions(self):
+        _, ledger, result = self._compose({
+            "transcript_id": "meeting-5",
+            "segments": [
+                {"segment_id": "s1", "speaker_id": "spk1", "text": "新方式を提案します。"},
+                {"segment_id": "s2", "speaker_id": "spk2", "text": "新方式に賛成です。"},
+                {"segment_id": "s3", "speaker_id": "spk3", "text": "新方式には反対です。"},
+            ],
+        })
+        position_types = {item.position_type for item in result.structured_summary.speaker_positions}
+        self.assertIn("proposal", position_types)
+        self.assertIn("agreement", position_types)
+        self.assertIn("disagreement", position_types)
+        self.assertEqual(
+            {relation.relation for relation in ledger.relations} & {"supports", "opposes"},
+            {"supports", "opposes"},
+        )
+
     def test_superseded_claim_is_not_presented_as_current_summary(self):
         _, ledger, result = self._compose({
             "transcript_id": "meeting-4",
