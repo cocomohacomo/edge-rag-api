@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from rag.transcript_ledger import TranscriptLedger, LedgerClaim
+from rag.transcript_schema import EvidenceRef
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,7 +154,7 @@ def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
                     claim_id=claim.claim_id, evidence=claim.evidence,
                 ))
 
-            if claim.speaker_id and claim.kind in {"proposal", "negation", "statement"}:
+            if claim.speaker_id and claim.kind == "proposal":
                 positions.append(SpeakerPositionSummary(
                     speaker_id=claim.speaker_id, position=claim.text,
                     claim_id=claim.claim_id, evidence=claim.evidence,
