@@ -64,6 +64,8 @@ class TranscriptInput:
             raise TranscriptValidationError("language must be a non-empty string")
         if self.schema_version != SCHEMA_VERSION:
             raise TranscriptValidationError(f"unsupported schema_version: {self.schema_version}")
+        if not isinstance(self.segments, tuple):
+            raise TranscriptValidationError("segments must be an immutable tuple")
         seen: set[str] = set()
         for segment in self.segments:
             if not isinstance(segment, TranscriptSegment):
