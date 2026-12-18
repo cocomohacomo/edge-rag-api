@@ -34,6 +34,10 @@ class TranscriptSchemaTests(unittest.TestCase):
         self.assertIsNone(segment.end_ms)
         self.assertEqual(segment.text, "議題は予算です。")
 
+    def test_rejects_mutable_segment_collection(self):
+        with self.assertRaises(TranscriptValidationError):
+            TranscriptInput("t", [TranscriptSegment("s1", "本文")])
+
     def test_rejects_duplicate_segment_ids(self):
         with self.assertRaises(TranscriptValidationError):
             TranscriptInput("t", (
