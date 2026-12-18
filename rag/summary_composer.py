@@ -44,6 +44,7 @@ class ActionItemSummary:
 class SpeakerPositionSummary:
     speaker_id: str
     position: str
+    position_type: str
     claim_id: str
     evidence: tuple
 
@@ -114,6 +115,7 @@ def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
     unresolved: list[UnresolvedSummary] = []
     conditions: list[UnresolvedSummary] = []
     warnings: list[str] = []
+    relation_by_target = {relation.target_claim_id: relation for relation in ledger.relations}
 
     for topic_id, items in by_topic.items():
         claims = tuple(items)
@@ -166,8 +168,19 @@ def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
             if claim.speaker_id and claim.kind == "proposal":
                 positions.append(SpeakerPositionSummary(
                     speaker_id=claim.speaker_id, position=claim.text,
-                    claim_id=claim.claim_id, evidence=claim.evidence,
+                    position_type="proposal", claim_id=claim.claim_id,
+                    evidence=claim.evidence,
                 ))
+            elif claim.speaker_id and claim.claim_id in relation_by_target:
+                relation = relation_by_target[claim.claim_id].relation
+                if relation in {"supports", "opposes"}:
+                    positions.append(SpeakerPositionSummary(
+                        speaker_id=claim.speaker_id,
+                        position=claim.text,
+                        position_type=("agreement" if relation == "supports" else "disagreement"),
+                        claim_id=claim.claim_id,
+                        evidence=claim.evidence,
+                    ))
 
     if any(claim.status == "superseded" for claim in ledger.claims):
         warnings.append("訂正により旧主張が superseded として履歴に保持されています。")
