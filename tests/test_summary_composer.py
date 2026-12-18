@@ -151,5 +151,52 @@ class SummaryComposerTests(unittest.TestCase):
         self.assertEqual(action.deadline, "来週までに")
 
 
+    def test_multiple_actions_keep_independent_owners_and_deadlines(self):
+        _, _, result = self._compose({
+            "transcript_id": "meeting-multiple-actions",
+            "segments": [
+                {"segment_id": "s1", "text": "田中さんが担当しますので、来週金曜日までに資料を提出してください。"},
+                {"segment_id": "s2", "text": "佐藤氏が担当しますので、12月20日までに見積書を作成してください。"},
+            ],
+        })
+        actions = result.structured_summary.action_items
+        self.assertEqual(len(actions), 2)
+        self.assertEqual(
+            [(item.owner, item.deadline) for item in actions],
+            [("田中さん", "来週金曜日までに"), ("佐藤氏", "12月20日まで")],
+        )
+        self.assertEqual(len({item.claim_id for item in actions}), 2)
+
+    def test_correction_replaces_action_without_retaining_old_owner_or_deadline(self):
+        _, ledger, result = self._compose({
+            "transcript_id": "meeting-action-correction",
+            "segments": [
+                {"segment_id": "s1", "text": "田中さんが担当しますので、来週までに資料を提出してください。"},
+                {"segment_id": "s2", "text": "訂正します。"},
+                {"segment_id": "s3", "text": "佐藤さんが担当しますので、12月20日までに資料を提出してください。"},
+            ],
+        })
+        actions = result.structured_summary.action_items
+        self.assertEqual(len(actions), 1)
+        self.assertEqual(actions[0].owner, "佐藤さん")
+        self.assertEqual(actions[0].deadline, "12月20日までに")
+        self.assertEqual(actions[0].status, "supported")
+        self.assertTrue(any(c.status == "superseded" for c in ledger.claims))
+        self.assertTrue(any(r.relation == "corrects" for r in ledger.relations))
+
+    def test_action_owner_and_deadline_do_not_leak_to_adjacent_action(self):
+        _, _, result = self._compose({
+            "transcript_id": "meeting-action-no-leak",
+            "segments": [
+                {"segment_id": "s1", "text": "田中さんが担当しますので、来週までに資料を提出してください。"},
+                {"segment_id": "s2", "text": "見積書を作成してください。"},
+            ],
+        })
+        actions = result.structured_summary.action_items
+        self.assertEqual(len(actions), 2)
+        self.assertEqual((actions[0].owner, actions[0].deadline), ("田中さん", "来週までに"))
+        self.assertEqual((actions[1].owner, actions[1].deadline), (None, None))
+
+
 if __name__ == "__main__":
     unittest.main()
