@@ -86,5 +86,34 @@ class SummaryComposerTests(unittest.TestCase):
         self.assertTrue(result.warnings)
 
 
+    def test_explicit_condition_is_split_from_applicability_target(self):
+        _, _, result = self._compose({
+            "transcript_id": "meeting-condition-1",
+            "segments": [{"segment_id": "s1", "text": "申請した場合に限り補助対象です。"}],
+        })
+        condition = result.structured_summary.conditions[0]
+        self.assertEqual(condition.condition_parts, ("申請した",))
+        self.assertEqual(condition.operator, "場合に限り")
+        self.assertEqual(condition.applies_to, "補助対象です")
+        self.assertEqual(condition.claim_id, "claim-000001")
+
+    def test_compound_conditions_keep_each_explicit_part_and_target(self):
+        _, _, result = self._compose({
+            "transcript_id": "meeting-condition-2",
+            "segments": [{"segment_id": "s1", "text": "予算を確保し、議会の承認を得た場合に限り、来年度から実施します。"}],
+        })
+        condition = result.structured_summary.conditions[0]
+        self.assertEqual(condition.condition_parts, ("予算を確保し", "議会の承認を得た"))
+        self.assertEqual(condition.applies_to, "来年度から実施します")
+        self.assertEqual(condition.operator, "場合に限り")
+
+    def test_condition_without_supported_boundary_is_not_guessed(self):
+        _, _, result = self._compose({
+            "transcript_id": "meeting-condition-3",
+            "segments": [{"segment_id": "s1", "text": "条件については別途検討します。"}],
+        })
+        self.assertEqual(result.structured_summary.conditions, ())
+
+
 if __name__ == "__main__":
     unittest.main()
