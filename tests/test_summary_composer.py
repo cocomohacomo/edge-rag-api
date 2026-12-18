@@ -163,7 +163,7 @@ class SummaryComposerTests(unittest.TestCase):
         self.assertEqual(len(actions), 2)
         self.assertEqual(
             [(item.owner, item.deadline) for item in actions],
-            [("田中さん", "来週金曜日までに"), ("佐藤氏", "12月20日まで")],
+            [("田中さん", "来週金曜日までに"), ("佐藤氏", "12月20日までに")],
         )
         self.assertEqual(len({item.claim_id for item in actions}), 2)
 
