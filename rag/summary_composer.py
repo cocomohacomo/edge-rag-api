@@ -67,11 +67,20 @@ class StructuredSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class SummaryCoverage:
+    ledger_claim_count: int
+    represented_claim_count: int
+    evidence_ref_count: int
+    represented_source_segment_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class SummaryResult:
     schema_version: str
     transcript_id: str
     narrative_summary: tuple[NarrativeSentence, ...]
     structured_summary: StructuredSummary
+    coverage: SummaryCoverage
     warnings: tuple[str, ...]
 
 
@@ -169,6 +178,8 @@ def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
     if actions:
         warnings.append("担当者・期限は明示抽出をまだ実装していないため未設定です。")
 
+    represented_ids = {claim_id for sentence in narrative for claim_id in sentence.claim_ids}
+    evidence_refs = tuple(ref for claim in ledger.claims for ref in claim.evidence)
     return SummaryResult(
         schema_version="1.0",
         transcript_id=ledger.transcript_id,
@@ -180,6 +191,12 @@ def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
             speaker_positions=tuple(positions),
             unresolved_items=tuple(unresolved),
             risks_and_conditions=tuple(conditions),
+        ),
+        coverage=SummaryCoverage(
+            ledger_claim_count=len(ledger.claims),
+            represented_claim_count=len(represented_ids),
+            evidence_ref_count=len(evidence_refs),
+            represented_source_segment_count=len({ref.segment_id for ref in evidence_refs}),
         ),
         warnings=tuple(warnings),
     )
