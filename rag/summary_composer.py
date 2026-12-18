@@ -1,0 +1,184 @@
+"""Deterministic dual summary composition from one evidence-bound ledger."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from rag.transcript_ledger import TranscriptLedger, LedgerClaim
+
+
+@dataclass(frozen=True, slots=True)
+class NarrativeSentence:
+    text: str
+    claim_ids: tuple[str, ...]
+    evidence: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class TopicSummary:
+    topic_id: str
+    label: str
+    claim_ids: tuple[str, ...]
+    evidence: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionSummary:
+    text: str
+    status: str
+    claim_id: str
+    evidence: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class ActionItemSummary:
+    task: str
+    owner: str | None
+    deadline: str | None
+    status: str
+    claim_id: str
+    evidence: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class SpeakerPositionSummary:
+    speaker_id: str
+    position: str
+    claim_id: str
+    evidence: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class UnresolvedSummary:
+    text: str
+    reason: str
+    claim_id: str
+    evidence: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class StructuredSummary:
+    topics: tuple[TopicSummary, ...]
+    decisions: tuple[DecisionSummary, ...]
+    action_items: tuple[ActionItemSummary, ...]
+    speaker_positions: tuple[SpeakerPositionSummary, ...]
+    unresolved_items: tuple[UnresolvedSummary, ...]
+    risks_and_conditions: tuple[UnresolvedSummary, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SummaryResult:
+    schema_version: str
+    transcript_id: str
+    narrative_summary: tuple[NarrativeSentence, ...]
+    structured_summary: StructuredSummary
+    warnings: tuple[str, ...]
+
+
+def _substantive(claim: LedgerClaim) -> bool:
+    return claim.kind not in {"correction_marker", "withdrawal_marker"}
+
+
+def _topic_label(claims: tuple[LedgerClaim, ...]) -> str:
+    for claim in claims:
+        if _substantive(claim):
+            text = claim.text.strip().rstrip("。！？!?")
+            return text[:24] if text else "話題"
+    return "話題"
+
+
+def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
+    """Compose both views from exactly the same ledger claims.
+
+    This initial composer deliberately quotes source utterances instead of
+    paraphrasing them. Unknown owners and deadlines remain null.
+    """
+    by_topic: dict[str, list[LedgerClaim]] = {}
+    for claim in ledger.claims:
+        by_topic.setdefault(claim.topic_id, []).append(claim)
+
+    narrative: list[NarrativeSentence] = []
+    topics: list[TopicSummary] = []
+    decisions: list[DecisionSummary] = []
+    actions: list[ActionItemSummary] = []
+    positions: list[SpeakerPositionSummary] = []
+    unresolved: list[UnresolvedSummary] = []
+    conditions: list[UnresolvedSummary] = []
+    warnings: list[str] = []
+
+    for topic_id, items in by_topic.items():
+        claims = tuple(items)
+        visible = tuple(
+            claim for claim in claims
+            if _substantive(claim) and claim.status != "superseded"
+        )
+        topics.append(TopicSummary(
+            topic_id=topic_id,
+            label=_topic_label(claims),
+            claim_ids=tuple(claim.claim_id for claim in visible),
+            evidence=tuple(ref for claim in visible for ref in claim.evidence),
+        ))
+
+        for claim in visible:
+            if claim.status == "withdrawn":
+                sentence = f"（撤回）{claim.text}"
+            elif claim.speaker_id:
+                sentence = f"{claim.speaker_id}：{claim.text}"
+            else:
+                sentence = claim.text
+            narrative.append(NarrativeSentence(
+                text=sentence,
+                claim_ids=(claim.claim_id,),
+                evidence=claim.evidence,
+            ))
+
+            if claim.kind == "decision":
+                decisions.append(DecisionSummary(
+                    text=claim.text, status=claim.status,
+                    claim_id=claim.claim_id, evidence=claim.evidence,
+                ))
+            elif claim.kind == "action_request":
+                actions.append(ActionItemSummary(
+                    task=claim.text, owner=None, deadline=None,
+                    status=claim.status, claim_id=claim.claim_id,
+                    evidence=claim.evidence,
+                ))
+            elif claim.kind in {"question", "uncertainty"}:
+                unresolved.append(UnresolvedSummary(
+                    text=claim.text, reason=claim.kind,
+                    claim_id=claim.claim_id, evidence=claim.evidence,
+                ))
+            elif claim.kind == "condition" or "conditional_on" in claim.kind:
+                conditions.append(UnresolvedSummary(
+                    text=claim.text, reason="condition",
+                    claim_id=claim.claim_id, evidence=claim.evidence,
+                ))
+
+            if claim.speaker_id and claim.kind in {"proposal", "negation", "statement"}:
+                positions.append(SpeakerPositionSummary(
+                    speaker_id=claim.speaker_id, position=claim.text,
+                    claim_id=claim.claim_id, evidence=claim.evidence,
+                ))
+
+    if any(claim.status == "superseded" for claim in ledger.claims):
+        warnings.append("訂正により旧主張が superseded として履歴に保持されています。")
+    if any(claim.status == "withdrawn" for claim in ledger.claims):
+        warnings.append("撤回された主張があります。")
+    if any(claim.speaker_id is None for claim in ledger.claims if _substantive(claim)):
+        warnings.append("話者が不明な発言があります。")
+    if actions:
+        warnings.append("担当者・期限は明示抽出をまだ実装していないため未設定です。")
+
+    return SummaryResult(
+        schema_version="1.0",
+        transcript_id=ledger.transcript_id,
+        narrative_summary=tuple(narrative),
+        structured_summary=StructuredSummary(
+            topics=tuple(topics),
+            decisions=tuple(decisions),
+            action_items=tuple(actions),
+            speaker_positions=tuple(positions),
+            unresolved_items=tuple(unresolved),
+            risks_and_conditions=tuple(conditions),
+        ),
+        warnings=tuple(warnings),
+    )
