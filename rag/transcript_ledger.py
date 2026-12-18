@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import re
 
 from rag.transcript_schema import EvidenceRef, TranscriptInput, validate_evidence_refs
-from rag.topic_segmenter import TopicSegmentation, Topic, TopicUtterance
+from rag.topic_segmenter import TopicSegmentation, TopicUtterance
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +39,7 @@ class TranscriptLedger:
 _RELATION_RULES = (
     ("corrects", re.compile(r"(?:訂正します|正しくは|言い直します|ではなく|じゃなくて|というより)")),
     ("opposes", re.compile(r"(?:反対です|賛成できません|異議があります|しかし|それは違います|ではありません)")),
-    ("supports", re.compile(r"(?:その通り|賛成です|同意します|おっしゃる通り|支持します)")),
+    ("supports", re.compile(r"(?:賛成です|同意します|おっしゃる通り|その通りです|支持します)")),
     ("refines", re.compile(r"(?:補足します|具体的には|詳細には|正確には|加えて)")),
     ("decides", re.compile(r"(?:決定します|決定しました|ことにします|ことになりました|採用します)")),
     ("conditional_on", re.compile(r"(?:場合に限り|を条件に|であれば|ならば|場合は)")),
@@ -59,6 +59,15 @@ def _evidence(item: TopicUtterance) -> EvidenceRef:
     )
 
 
+def _with_status(claim: LedgerClaim, status: str) -> LedgerClaim:
+    return LedgerClaim(
+        claim_id=claim.claim_id, topic_id=claim.topic_id, kind=claim.kind,
+        text=claim.text, speaker_id=claim.speaker_id,
+        start_ms=claim.start_ms, end_ms=claim.end_ms,
+        evidence=claim.evidence, status=status,
+    )
+
+
 def build_transcript_ledger(
     topics: TopicSegmentation,
     transcript: TranscriptInput,
@@ -66,15 +75,17 @@ def build_transcript_ledger(
     """Create claims from utterances and relations only from explicit surface cues.
 
     No relation is inferred from adjacency, speaker change, or timestamp order alone.
-    A correction/withdrawal can supersede a prior claim only within the same topic;
-    the earlier claim remains in the ledger as history.
+    A standalone correction marker is attached to the next utterance; the corrected
+    earlier claim is retained as superseded history. A later timestamp alone never
+    changes claim status.
     """
     claims: list[LedgerClaim] = []
     relations: list[ClaimRelation] = []
-    claims_by_topic: dict[str, list[LedgerClaim]] = {}
 
     for topic in topics.topics:
-        topic_claims: list[LedgerClaim] = []
+        prior_claim: LedgerClaim | None = None
+        pending_correction = False
+        pending_withdrawal = False
         for item in topic.utterances:
             analysis = item.analysis
             kind = next(
@@ -92,42 +103,47 @@ def build_transcript_ledger(
                 end_ms=item.end_ms,
                 evidence=(_evidence(item),),
             )
-            prior = topic_claims[-1] if topic_claims else None
-            matched_relation = next(
-                ((name, pattern) for name, pattern in _RELATION_RULES if pattern.search(analysis.text)),
-                None,
-            )
-            if prior is not None and matched_relation is not None:
-                relation_name, _ = matched_relation
+
+            correction = bool(_CORRECTION_RE.search(analysis.text))
+            withdrawal = bool(_WITHDRAW_RE.search(analysis.text))
+            if prior_claim is not None and (pending_correction or correction):
+                claims[claims.index(prior_claim)] = _with_status(prior_claim, "superseded")
                 relations.append(ClaimRelation(
-                    source_claim_id=prior.claim_id,
+                    source_claim_id=prior_claim.claim_id,
                     target_claim_id=claim.claim_id,
-                    relation=relation_name,
+                    relation="corrects",
                     evidence=claim.evidence,
                 ))
-
-            if prior is not None and _CORRECTION_RE.search(analysis.text):
-                claims[claims.index(prior)] = LedgerClaim(
-                    claim_id=prior.claim_id, topic_id=prior.topic_id, kind=prior.kind,
-                    text=prior.text, speaker_id=prior.speaker_id,
-                    start_ms=prior.start_ms, end_ms=prior.end_ms,
-                    evidence=prior.evidence, status="superseded",
+                pending_correction = False
+            elif prior_claim is not None and (pending_withdrawal or withdrawal):
+                claims[claims.index(prior_claim)] = _with_status(prior_claim, "withdrawn")
+                relations.append(ClaimRelation(
+                    source_claim_id=prior_claim.claim_id,
+                    target_claim_id=claim.claim_id,
+                    relation="withdraws",
+                    evidence=claim.evidence,
+                ))
+                pending_withdrawal = False
+            elif prior_claim is not None:
+                matched = next(
+                    ((name, pattern) for name, pattern in _RELATION_RULES
+                     if name not in {"corrects"} and pattern.search(analysis.text)),
+                    None,
                 )
-            elif prior is not None and _WITHDRAW_RE.search(analysis.text):
-                claims[claims.index(prior)] = LedgerClaim(
-                    claim_id=prior.claim_id, topic_id=prior.topic_id, kind=prior.kind,
-                    text=prior.text, speaker_id=prior.speaker_id,
-                    start_ms=prior.start_ms, end_ms=prior.end_ms,
-                    evidence=prior.evidence, status="withdrawn",
-                )
-            elif prior is not None and _DECISION_RE.search(analysis.text):
-                # A decision is recorded as a new claim. It does not automatically
-                # erase earlier proposals or dissenting positions.
-                pass
+                if matched is not None:
+                    relations.append(ClaimRelation(
+                        source_claim_id=prior_claim.claim_id,
+                        target_claim_id=claim.claim_id,
+                        relation=matched[0],
+                        evidence=claim.evidence,
+                    ))
 
             claims.append(claim)
-            topic_claims.append(claim)
-        claims_by_topic[topic.topic_id] = topic_claims
+            prior_claim = claim
+            pending_correction = correction and analysis.text.strip() in {
+                "訂正します。", "正しくは。", "言い直します。"
+            }
+            pending_withdrawal = withdrawal
 
     all_refs = tuple(ref for claim in claims for ref in claim.evidence)
     validate_evidence_refs(all_refs, transcript)
