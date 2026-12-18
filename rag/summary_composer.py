@@ -133,6 +133,31 @@ def _condition_attributes(claim: LedgerClaim) -> ConditionSummary | None:
     )
 
 
+_OWNER_PATTERNS = (
+    re.compile(r"担当は(?P<owner>[^、。！？!?]{1,24}?)(?:さん|氏)?(?:です|とします|にします)"),
+    re.compile(r"(?P<owner>[^、。！？!?]{1,20}?)(?:さん|氏)が担当(?:します|です)"),
+)
+_DEADLINE_RE = re.compile(
+    r"(?P<deadline>(?:(?:20\d{2}年)?\d{1,2}月\d{1,2}日|"
+    r"来週(?:月|火|水|木|金|土|日)?(?:曜日)?|今週(?:月|火|水|木|金|土|日)?(?:曜日)?|"
+    r"明日|明後日|本日|今日|週末|月末|年度末)(?:までに|まで|以内))"
+)
+
+
+def _explicit_owner(text: str) -> str | None:
+    for pattern in _OWNER_PATTERNS:
+        match = pattern.search(text)
+        if match:
+            owner = match.group("owner").strip()
+            return owner or None
+    return None
+
+
+def _explicit_deadline(text: str) -> str | None:
+    match = _DEADLINE_RE.search(text)
+    return match.group("deadline") if match else None
+
+
 def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
     """Compose both views from exactly the same ledger claims.
 
@@ -190,7 +215,7 @@ def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
                 ))
             elif claim.kind == "action_request":
                 actions.append(ActionItemSummary(
-                    task=claim.text, owner=None, deadline=None,
+                    task=claim.text, owner=_explicit_owner(claim.text), deadline=_explicit_deadline(claim.text),
                     status=claim.status, claim_id=claim.claim_id,
                     evidence=claim.evidence,
                 ))
@@ -228,8 +253,8 @@ def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
         warnings.append("撤回された主張があります。")
     if any(claim.speaker_id is None for claim in ledger.claims if _substantive(claim)):
         warnings.append("話者が不明な発言があります。")
-    if actions:
-        warnings.append("担当者・期限は明示抽出をまだ実装していないため未設定です。")
+    if any(action.owner is None or action.deadline is None for action in actions):
+        warnings.append("一部のアクション項目で担当者または期限が原文から特定できません。")
 
     represented_ids = {claim_id for sentence in narrative for claim_id in sentence.claim_ids}
     evidence_refs = tuple(ref for claim in ledger.claims for ref in claim.evidence)
