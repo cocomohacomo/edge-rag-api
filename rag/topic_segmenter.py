@@ -36,6 +36,7 @@ _STOP_TERMS = frozenset({
     "自分", "皆さん", "こちら", "それぞれ",
 })
 _TOPIC_SHIFT_RE = re.compile(r"(?:話題を変え|次の議題|別件ですが|さて次に|続いて)")
+_CORRECTION_MARKER_RE = re.compile(r"^(?:訂正します|正しくは|言い直します)[。！!]*$")
 _DEFAULT_GAP_MS = 180_000
 
 
@@ -58,10 +59,11 @@ def segment_topics(
     gap_threshold_ms: int = _DEFAULT_GAP_MS,
     continuity_threshold: float = 0.34,
 ) -> TopicSegmentation:
-    """Group sentences by explicit topic shifts, time gaps, and lexical continuity.
+    """Group sentences by explicit shifts, gaps, and lexical continuity.
 
-    This is a grouping heuristic, not a semantic topic classifier. A weak match
-    starts a new topic rather than forcing unrelated utterances together.
+    A standalone correction marker and its immediately following utterance are
+    kept with the preceding topic so the ledger can bind the correction safely.
+    Explicit topic-shift markers still take precedence.
     """
     if gap_threshold_ms < 0:
         raise ValueError("gap_threshold_ms must be non-negative")
@@ -81,10 +83,13 @@ def segment_topics(
     grouped: list[list[TopicUtterance]] = []
     group_terms: list[set[str]] = []
     previous_end: int | None = None
+    previous_was_correction_marker = False
     for item in flattened:
-        text = item.analysis.text
+        text = item.analysis.text.strip()
         current_terms = _terms(text)
         explicit_shift = bool(_TOPIC_SHIFT_RE.search(text))
+        correction_marker = bool(_CORRECTION_MARKER_RE.fullmatch(text))
+        correction_bridge = correction_marker or previous_was_correction_marker
         timed_gap = (
             previous_end is not None
             and item.start_ms is not None
@@ -94,8 +99,13 @@ def segment_topics(
         should_start = (
             not grouped
             or explicit_shift
-            or timed_gap
-            or (bool(current_terms) and continuity < continuity_threshold)
+            or (
+                not correction_bridge
+                and (
+                    timed_gap
+                    or (bool(current_terms) and continuity < continuity_threshold)
+                )
+            )
         )
         if should_start:
             grouped.append([])
@@ -104,6 +114,7 @@ def segment_topics(
         group_terms[-1].update(current_terms)
         if item.end_ms is not None:
             previous_end = item.end_ms
+        previous_was_correction_marker = correction_marker
 
     topics = tuple(
         Topic(
