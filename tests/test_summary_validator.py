@@ -75,6 +75,24 @@ class SummaryValidatorTests(unittest.TestCase):
         report = validate_summary(ledger, summary, transcript)
         self.assertIn("polarity_added", {issue.code for issue in report.issues})
 
+    def test_distinguishes_changed_negative_polarity(self):
+        transcript, ledger, summary = self._build("予算は増額しません。")
+        sentence = summary.narrative_summary[0]
+        summary = replace(summary, narrative_summary=(
+            replace(sentence, text="予算は増額できません。"),
+        ))
+        report = validate_summary(ledger, summary, transcript)
+        self.assertIn("polarity_changed", {issue.code for issue in report.issues})
+
+    def test_distinguishes_added_condition(self):
+        transcript, ledger, summary = self._build("予算を確保します。")
+        sentence = summary.narrative_summary[0]
+        summary = replace(summary, narrative_summary=(
+            replace(sentence, text="予算を確保できれば実施します。"),
+        ))
+        report = validate_summary(ledger, summary, transcript)
+        self.assertIn("condition_added", {issue.code for issue in report.issues})
+
     def test_detects_unit_change(self):
         transcript, ledger, summary = self._build("メモリ容量は8GBとします。")
         sentence = summary.narrative_summary[0]
