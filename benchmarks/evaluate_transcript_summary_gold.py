@@ -40,8 +40,7 @@ def _mutate(summary, mutation: dict):
 
 
 def _behavior_errors(ledger, summary, expected: dict) -> list[str]:
-    actual_kinds = sorted(claim.kind for claim in ledger.claims
-                          if claim.kind not in {"correction_marker", "withdrawal_marker"})
+    actual_kinds = sorted(claim.kind for claim in ledger.claims)
     expected_kinds = sorted(expected["claim_kinds"])
     errors = []
     if actual_kinds != expected_kinds:
