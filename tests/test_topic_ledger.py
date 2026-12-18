@@ -57,6 +57,20 @@ class TopicLedgerTests(unittest.TestCase):
         self.assertTrue(all(claim.status == "supported" for claim in ledger.claims))
         self.assertIn("opposes", {relation.relation for relation in ledger.relations})
 
+    def test_withdrawal_marker_stays_with_prior_claim_across_topic_gap(self):
+        transcript = TranscriptInput.from_dict({
+            "transcript_id": "withdrawal-gap",
+            "segments": [
+                {"segment_id": "s1", "text": "開始日は4月です。", "start_ms": 0, "end_ms": 1000},
+                {"segment_id": "s2", "text": "撤回します。", "start_ms": 400000, "end_ms": 401000},
+            ],
+        })
+        topics = segment_topics(normalize_transcript(transcript))
+        ledger = build_transcript_ledger(topics, transcript)
+        self.assertEqual(len(topics.topics), 1)
+        self.assertEqual(ledger.claims[0].status, "withdrawn")
+        self.assertIn("withdraws", {relation.relation for relation in ledger.relations})
+
     def test_proposal_is_not_promoted_to_decision(self):
         _, _, ledger = self._build("新方式を提案します。")
         self.assertEqual(ledger.claims[0].kind, "proposal")
