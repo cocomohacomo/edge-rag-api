@@ -90,11 +90,11 @@ def validate_summary(
             output_text = sentence.text
             source_negations = _text_tokens(_NEGATION_RE, source_text)
             output_negations = _text_tokens(_NEGATION_RE, output_text)
-            if source_negations and not output_negations:
+            if source_negations != output_negations:
                 issues.append(ValidationIssue("polarity_omission", "原文の否定表現が要約文から失われています。", claim_id))
             source_conditions = _text_tokens(_CONDITION_RE, source_text)
             output_conditions = _text_tokens(_CONDITION_RE, output_text)
-            if source_conditions and not output_conditions:
+            if source_conditions != output_conditions:
                 issues.append(ValidationIssue("condition_omission", "原文の条件表現が要約文から失われています。", claim_id))
             required_values = _text_tokens(_NUMBER_RE, source_text) | _text_tokens(_DATE_RE, source_text)
             output_values = _text_tokens(_NUMBER_RE, output_text) | _text_tokens(_DATE_RE, output_text)
