@@ -6,7 +6,7 @@ from rag.transcript_normalizer import normalize_transcript
 from rag.topic_segmenter import segment_topics
 from rag.transcript_ledger import build_transcript_ledger
 from rag.summary_composer import compose_summary
-from rag.summary_validator import validate_summary
+from rag.summary_validator import validate_summary, compose_validated_summary
 
 
 class SummaryValidatorTests(unittest.TestCase):
@@ -92,6 +92,13 @@ class SummaryValidatorTests(unittest.TestCase):
         ))
         report = validate_summary(ledger, summary, transcript)
         self.assertIn("deadline_operator_mismatch", {issue.code for issue in report.issues})
+
+    def test_composition_entrypoint_always_returns_validation_report(self):
+        transcript = TranscriptInput.from_plain_text("計画を見直します。", transcript_id="entrypoint")
+        ledger = build_transcript_ledger(segment_topics(normalize_transcript(transcript)), transcript)
+        result = compose_validated_summary(ledger, transcript)
+        self.assertTrue(result.validation.valid, result.validation.issues)
+        self.assertEqual(result.summary.transcript_id, transcript.transcript_id)
 
 
 if __name__ == "__main__":
