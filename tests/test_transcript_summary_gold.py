@@ -14,7 +14,7 @@ class TranscriptSummaryGoldTests(unittest.TestCase):
         self.assertEqual(result["false_reject"], 0, result["cases"])
         self.assertEqual(result["behavior_failures"], 0, result["cases"])
         self.assertEqual(result["expected_issue_misses"], {}, result["cases"])
-        self.assertEqual(result["case_count"], 26)
+        self.assertEqual(result["case_count"], 29)
 
 
 if __name__ == "__main__":
