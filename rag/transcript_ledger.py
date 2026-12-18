@@ -37,7 +37,6 @@ class TranscriptLedger:
 
 
 _RELATION_RULES = (
-    ("corrects", re.compile(r"(?:訂正します|正しくは|言い直します|ではなく|じゃなくて|というより)")),
     ("opposes", re.compile(r"(?:反対です|賛成できません|異議があります|しかし|それは違います|ではありません)")),
     ("supports", re.compile(r"(?:賛成です|同意します|おっしゃる通り|その通りです|支持します)")),
     ("refines", re.compile(r"(?:補足します|具体的には|詳細には|正確には|加えて)")),
@@ -46,8 +45,8 @@ _RELATION_RULES = (
     ("responds_to", re.compile(r"(?:ご質問|質問について|回答します|お答えします|についてですが)")),
 )
 _CORRECTION_RE = re.compile(r"(?:訂正します|正しくは|言い直します|ではなく|じゃなくて|というより)")
+_CORRECTION_MARKER_RE = re.compile(r"^(?:訂正します|正しくは|言い直します)[。！!]*$")
 _WITHDRAW_RE = re.compile(r"(?:撤回します|取り下げます|取り消します)")
-_DECISION_RE = re.compile(r"(?:決定します|決定しました|ことにします|ことになりました|採用します)")
 
 
 def _evidence(item: TopicUtterance) -> EvidenceRef:
@@ -75,23 +74,28 @@ def build_transcript_ledger(
     """Create claims from utterances and relations only from explicit surface cues.
 
     No relation is inferred from adjacency, speaker change, or timestamp order alone.
-    A standalone correction marker is attached to the next utterance; the corrected
-    earlier claim is retained as superseded history. A later timestamp alone never
-    changes claim status.
+    Standalone correction markers target the preceding substantive claim and bind to
+    the following utterance. The prior claim remains as superseded history.
     """
     claims: list[LedgerClaim] = []
     relations: list[ClaimRelation] = []
 
     for topic in topics.topics:
-        prior_claim: LedgerClaim | None = None
-        pending_correction = False
-        pending_withdrawal = False
+        prior_substantive: LedgerClaim | None = None
+        pending_correction_target: LedgerClaim | None = None
         for item in topic.utterances:
             analysis = item.analysis
-            kind = next(
-                (label for label in analysis.labels
-                 if label in {"decision", "proposal", "action_request", "question", "negation", "condition", "uncertainty"}),
-                "statement",
+            text = analysis.text.strip()
+            correction_marker = bool(_CORRECTION_MARKER_RE.fullmatch(text))
+            withdrawal = bool(_WITHDRAW_RE.search(text))
+            kind = (
+                "correction_marker" if correction_marker else
+                "withdrawal_marker" if withdrawal else
+                next(
+                    (label for label in analysis.labels
+                     if label in {"decision", "proposal", "action_request", "question", "negation", "condition", "uncertainty"}),
+                    "statement",
+                )
             )
             claim = LedgerClaim(
                 claim_id=f"claim-{len(claims) + 1:06d}",
@@ -104,46 +108,46 @@ def build_transcript_ledger(
                 evidence=(_evidence(item),),
             )
 
-            correction = bool(_CORRECTION_RE.search(analysis.text))
-            withdrawal = bool(_WITHDRAW_RE.search(analysis.text))
-            if prior_claim is not None and (pending_correction or correction):
-                claims[claims.index(prior_claim)] = _with_status(prior_claim, "superseded")
+            if pending_correction_target is not None:
+                claims[claims.index(pending_correction_target)] = _with_status(
+                    pending_correction_target, "superseded"
+                )
                 relations.append(ClaimRelation(
-                    source_claim_id=prior_claim.claim_id,
+                    source_claim_id=pending_correction_target.claim_id,
                     target_claim_id=claim.claim_id,
                     relation="corrects",
                     evidence=claim.evidence,
                 ))
-                pending_correction = False
-            elif prior_claim is not None and (pending_withdrawal or withdrawal):
-                claims[claims.index(prior_claim)] = _with_status(prior_claim, "withdrawn")
+                pending_correction_target = None
+            elif withdrawal and prior_substantive is not None:
+                claims[claims.index(prior_substantive)] = _with_status(
+                    prior_substantive, "withdrawn"
+                )
                 relations.append(ClaimRelation(
-                    source_claim_id=prior_claim.claim_id,
+                    source_claim_id=prior_substantive.claim_id,
                     target_claim_id=claim.claim_id,
                     relation="withdraws",
                     evidence=claim.evidence,
                 ))
-                pending_withdrawal = False
-            elif prior_claim is not None:
+            elif prior_substantive is not None and not correction_marker:
                 matched = next(
                     ((name, pattern) for name, pattern in _RELATION_RULES
-                     if name not in {"corrects"} and pattern.search(analysis.text)),
+                     if pattern.search(analysis.text)),
                     None,
                 )
                 if matched is not None:
                     relations.append(ClaimRelation(
-                        source_claim_id=prior_claim.claim_id,
+                        source_claim_id=prior_substantive.claim_id,
                         target_claim_id=claim.claim_id,
                         relation=matched[0],
                         evidence=claim.evidence,
                     ))
 
             claims.append(claim)
-            prior_claim = claim
-            pending_correction = correction and analysis.text.strip() in {
-                "訂正します。", "正しくは。", "言い直します。"
-            }
-            pending_withdrawal = withdrawal
+            if correction_marker and prior_substantive is not None:
+                pending_correction_target = prior_substantive
+            elif not correction_marker and not withdrawal:
+                prior_substantive = claim
 
     all_refs = tuple(ref for claim in claims for ref in claim.evidence)
     validate_evidence_refs(all_refs, transcript)
