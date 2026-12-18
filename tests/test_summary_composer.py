@@ -115,5 +115,41 @@ class SummaryComposerTests(unittest.TestCase):
         self.assertEqual(result.structured_summary.conditions, ())
 
 
+    def test_explicit_owner_and_deadline_are_extracted_from_action(self):
+        _, _, result = self._compose({
+            "transcript_id": "meeting-action-explicit",
+            "segments": [{"segment_id": "s1", "text": "田中さんが担当しますので、来週金曜日までに資料を提出してください。"}],
+        })
+        action = result.structured_summary.action_items[0]
+        self.assertEqual(action.owner, "田中さん")
+        self.assertEqual(action.deadline, "来週金曜日までに")
+
+    def test_owner_and_deadline_are_independently_optional(self):
+        _, _, owner_only = self._compose({
+            "transcript_id": "meeting-action-owner",
+            "segments": [{"segment_id": "s1", "text": "担当は田中さんです。田中さんが資料を提出してください。"}],
+        })
+        # The assignment and request are separate utterances; no cross-utterance owner inference.
+        self.assertIsNone(owner_only.structured_summary.action_items[0].owner)
+        self.assertIsNone(owner_only.structured_summary.action_items[0].deadline)
+
+        _, _, deadline_only = self._compose({
+            "transcript_id": "meeting-action-deadline",
+            "segments": [{"segment_id": "s1", "text": "来週までに資料を提出してください。"}],
+        })
+        action = deadline_only.structured_summary.action_items[0]
+        self.assertIsNone(action.owner)
+        self.assertEqual(action.deadline, "来週までに")
+
+    def test_speaker_identity_is_not_used_as_action_owner(self):
+        _, _, result = self._compose({
+            "transcript_id": "meeting-action-speaker",
+            "segments": [{"segment_id": "s1", "speaker_id": "spk2", "text": "来週までに資料を提出してください。"}],
+        })
+        action = result.structured_summary.action_items[0]
+        self.assertIsNone(action.owner)
+        self.assertEqual(action.deadline, "来週までに")
+
+
 if __name__ == "__main__":
     unittest.main()
