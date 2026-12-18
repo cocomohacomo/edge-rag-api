@@ -120,7 +120,7 @@ def _condition_attributes(claim: LedgerClaim) -> ConditionSummary | None:
     if match is None:
         return None
     condition = match.group("condition").strip()
-    target = match.group("target").strip()
+    target = match.group("target").strip().lstrip("、, ").strip()
     if not condition or not target:
         return None
     parts = tuple(part.strip() for part in _CONDITION_PART_RE.split(condition) if part.strip())
