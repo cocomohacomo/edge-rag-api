@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 
 from rag.transcript_ledger import TranscriptLedger, LedgerClaim
 from rag.transcript_schema import EvidenceRef
@@ -58,6 +59,15 @@ class UnresolvedSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class ConditionSummary:
+    condition_parts: tuple[str, ...]
+    operator: str
+    applies_to: str
+    claim_id: str
+    evidence: tuple
+
+
+@dataclass(frozen=True, slots=True)
 class StructuredSummary:
     topics: tuple[TopicSummary, ...]
     decisions: tuple[DecisionSummary, ...]
@@ -65,6 +75,7 @@ class StructuredSummary:
     speaker_positions: tuple[SpeakerPositionSummary, ...]
     unresolved_items: tuple[UnresolvedSummary, ...]
     risks_and_conditions: tuple[UnresolvedSummary, ...]
+    conditions: tuple[ConditionSummary, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +108,31 @@ def _topic_label(claims: tuple[LedgerClaim, ...]) -> str:
     return "話題"
 
 
+_CONDITION_SPLIT_RE = re.compile(
+    r"^(?P<condition>.+?)(?P<operator>場合に限り|場合は|場合、|ときは|とき、|を条件に|であれば|ならば)(?P<target>.+)$"
+)
+_CONDITION_PART_RE = re.compile(r"(?:、|かつ|および|または)")
+
+
+def _condition_attributes(claim: LedgerClaim) -> ConditionSummary | None:
+    """Extract explicit antecedent/consequent text without semantic inference."""
+    match = _CONDITION_SPLIT_RE.match(claim.text.strip().rstrip("。！？!?"))
+    if match is None:
+        return None
+    condition = match.group("condition").strip()
+    target = match.group("target").strip()
+    if not condition or not target:
+        return None
+    parts = tuple(part.strip() for part in _CONDITION_PART_RE.split(condition) if part.strip())
+    return ConditionSummary(
+        condition_parts=parts or (condition,),
+        operator=match.group("operator"),
+        applies_to=target,
+        claim_id=claim.claim_id,
+        evidence=claim.evidence,
+    )
+
+
 def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
     """Compose both views from exactly the same ledger claims.
 
@@ -114,6 +150,7 @@ def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
     positions: list[SpeakerPositionSummary] = []
     unresolved: list[UnresolvedSummary] = []
     conditions: list[UnresolvedSummary] = []
+    condition_attributes: list[ConditionSummary] = []
     warnings: list[str] = []
     relation_by_target = {relation.target_claim_id: relation for relation in ledger.relations}
 
@@ -131,6 +168,9 @@ def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
         ))
 
         for claim in visible:
+            extracted_condition = _condition_attributes(claim)
+            if extracted_condition is not None:
+                condition_attributes.append(extracted_condition)
             if claim.status == "withdrawn":
                 sentence = f"（撤回）{claim.text}"
             elif claim.speaker_id:
@@ -204,6 +244,7 @@ def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
             speaker_positions=tuple(positions),
             unresolved_items=tuple(unresolved),
             risks_and_conditions=tuple(conditions),
+            conditions=tuple(condition_attributes),
         ),
         coverage=SummaryCoverage(
             ledger_claim_count=len(ledger.claims),
