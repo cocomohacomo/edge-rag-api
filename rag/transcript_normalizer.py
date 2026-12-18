@@ -37,9 +37,13 @@ class NormalizedTranscript:
     segments: tuple[NormalizedSegment, ...]
 
 
-_FILLER_RE = re.compile(r"(?<![ぁ-んァ-ヶ一-龠])(?:えーと|ええと|あのー|あの|そのー|その|まあ|なんか|えー|うーん)(?![ぁ-んァ-ヶ一-龠])")
-_REPEAT_RE = re.compile(r"(?P<unit>[ぁ-んァ-ヶ一-龠A-Za-z0-9]{2,12})(?:[、,]?\\s*)\\1")
-_SENTENCE_END_RE = re.compile(r"[。！？!?]+|\\n+")
+_FILLER_RE = re.compile(
+    r"(?<![ぁ-んァ-ヶ一-龠])(?:えーと|ええと|あのー|あの|そのー|その|まあ|なんか|えー|うーん)(?![ぁ-んァ-ヶ一-龠])"
+)
+_REPEAT_RE = re.compile(
+    r"(?P<unit>[ぁ-んァ-ヶ一-龠A-Za-z0-9]{2,12})(?:[、,]?\s*)\1"
+)
+_SENTENCE_END_RE = re.compile(r"[。！？!?]+|\n+")
 
 
 def _annotations(segment: TranscriptSegment) -> tuple[TextAnnotation, ...]:
@@ -52,7 +56,6 @@ def _annotations(segment: TranscriptSegment) -> tuple[TextAnnotation, ...]:
                 text=match.group(0), kind=kind,
             ))
     found.sort(key=lambda item: (item.start, item.end, item.kind))
-    # Overlapping heuristic matches are ambiguous; retain the narrower single annotation.
     accepted: list[TextAnnotation] = []
     for item in found:
         if accepted and item.start < accepted[-1].end:
