@@ -1,0 +1,72 @@
+import unittest
+
+from rag.transcript_schema import TranscriptInput
+from rag.transcript_normalizer import normalize_transcript
+from rag.topic_segmenter import segment_topics
+from rag.transcript_ledger import build_transcript_ledger
+from rag.summary_composer import compose_summary
+
+
+class SummaryComposerTests(unittest.TestCase):
+    def _compose(self, raw):
+        transcript = TranscriptInput.from_dict(raw)
+        topics = segment_topics(normalize_transcript(transcript))
+        ledger = build_transcript_ledger(topics, transcript)
+        return transcript, ledger, compose_summary(ledger)
+
+    def test_both_views_reference_same_source_claims(self):
+        transcript, ledger, result = self._compose({
+            "transcript_id": "meeting-1",
+            "segments": [
+                {"segment_id": "s1", "speaker_id": "spk1", "text": "新方式を提案します。"},
+                {"segment_id": "s2", "speaker_id": "spk2", "text": "来月実施することにします。"},
+            ],
+        })
+        narrative_ids = {claim_id for sentence in result.narrative_summary for claim_id in sentence.claim_ids}
+        structured_ids = {
+            claim_id
+            for group in result.structured_summary.topics
+            for claim_id in group.claim_ids
+        }
+        self.assertEqual(narrative_ids, structured_ids)
+        for sentence in result.narrative_summary:
+            ref = sentence.evidence[0]
+            source = next(item.text for item in transcript.segments if item.segment_id == ref.segment_id)
+            self.assertEqual(source[ref.start:ref.end], ref.quote)
+        self.assertEqual(result.transcript_id, ledger.transcript_id)
+
+    def test_decisions_and_actions_keep_unknown_owner_and_deadline_null(self):
+        _, _, result = self._compose({
+            "transcript_id": "meeting-2",
+            "segments": [
+                {"segment_id": "s1", "speaker_id": "spk1", "text": "来月実施することにします。"},
+                {"segment_id": "s2", "speaker_id": "spk1", "text": "資料を提出してください。"},
+            ],
+        })
+        structured = result.structured_summary
+        self.assertEqual(len(structured.decisions), 1)
+        self.assertEqual(len(structured.action_items), 1)
+        self.assertIsNone(structured.action_items[0].owner)
+        self.assertIsNone(structured.action_items[0].deadline)
+
+    def test_proposal_is_not_promoted_to_decision(self):
+        _, _, result = self._compose({
+            "transcript_id": "meeting-3",
+            "segments": [{"segment_id": "s1", "text": "新方式を提案します。"}],
+        })
+        self.assertEqual(result.structured_summary.decisions, ())
+        self.assertEqual(result.structured_summary.topics[0].claim_ids, ("claim-000001",))
+
+    def test_superseded_claim_is_not_presented_as_current_summary(self):
+        _, ledger, result = self._compose({
+            "transcript_id": "meeting-4",
+            "segments": [{"segment_id": "s1", "text": "開始日は4月です。訂正します。開始日は5月です。"}],
+        })
+        narrative_ids = {claim_id for sentence in result.narrative_summary for claim_id in sentence.claim_ids}
+        self.assertNotIn(ledger.claims[0].claim_id, narrative_ids)
+        self.assertIn(ledger.claims[0].claim_id, {claim.claim_id for claim in ledger.claims if claim.status == "superseded"})
+        self.assertTrue(result.warnings)
+
+
+if __name__ == "__main__":
+    unittest.main()
