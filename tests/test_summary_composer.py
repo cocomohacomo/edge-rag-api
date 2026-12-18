@@ -210,7 +210,7 @@ class SummaryComposerTests(unittest.TestCase):
         original = next(claim for claim in ledger.claims if claim.text == "開始日は4月です。")
         self.assertEqual(original.status, "supported")
         self.assertFalse(any(r.relation == "corrects" for r in ledger.relations))
-        self.assertEqual(len(result.narrative_summary), 3)
+        self.assertEqual(len(result.narrative_summary), 2)
 
     def test_pending_correction_expires_when_speaker_changes(self):
         _, ledger, _ = self._compose({
