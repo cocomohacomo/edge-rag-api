@@ -88,13 +88,24 @@ def validate_summary(
             source_negations = _tokens(_NEGATION_RE, source_text)
             output_negations = _tokens(_NEGATION_RE, output_text)
             if source_negations != output_negations:
-                code = "polarity_omission" if source_negations and not output_negations else "polarity_added_or_changed"
+                if source_negations and not output_negations:
+                    code = "polarity_omission"
+                elif output_negations and not source_negations:
+                    code = "polarity_added"
+                else:
+                    code = "polarity_changed"
                 issues.append(ValidationIssue(code, "原文と要約文の否定表現が一致しません。", claim_id))
 
             source_conditions = _tokens(_CONDITION_RE, source_text)
             output_conditions = _tokens(_CONDITION_RE, output_text)
             if source_conditions != output_conditions:
-                issues.append(ValidationIssue("condition_omission_or_change", "原文と要約文の条件表現が一致しません。", claim_id))
+                if source_conditions and not output_conditions:
+                    code = "condition_omission"
+                elif output_conditions and not source_conditions:
+                    code = "condition_added"
+                else:
+                    code = "condition_changed"
+                issues.append(ValidationIssue(code, "原文と要約文の条件表現が一致しません。", claim_id))
 
             source_values = (
                 _tokens(_NUMBER_RE, source_text)
