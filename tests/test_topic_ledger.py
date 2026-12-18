@@ -30,10 +30,26 @@ class TopicLedgerTests(unittest.TestCase):
         self.assertEqual(claim.text, ref.quote)
 
     def test_correction_supersedes_prior_claim_but_retains_history(self):
-        _, _, ledger = self._build("開始日は4月です。訂正します。開始日は5月です。")
+        _, topics, ledger = self._build("開始日は4月です。訂正します。開始日は5月です。")
+        self.assertEqual(len(topics.topics), 1)
         self.assertEqual(len(ledger.claims), 3)
         self.assertEqual(ledger.claims[0].status, "superseded")
         self.assertEqual(ledger.claims[1].status, "supported")
+
+    def test_correction_bridge_survives_timestamp_gap_and_segment_boundary(self):
+        transcript = TranscriptInput.from_dict({
+            "transcript_id": "correction-gap",
+            "segments": [
+                {"segment_id": "s1", "text": "開始日は4月です。", "start_ms": 0, "end_ms": 1000},
+                {"segment_id": "s2", "text": "訂正します。", "start_ms": 400000, "end_ms": 401000},
+                {"segment_id": "s3", "text": "開始日は5月です。", "start_ms": 800000, "end_ms": 801000},
+            ],
+        })
+        topics = segment_topics(normalize_transcript(transcript))
+        ledger = build_transcript_ledger(topics, transcript)
+        self.assertEqual(len(topics.topics), 1)
+        self.assertEqual(ledger.claims[0].status, "superseded")
+        self.assertIn("corrects", {relation.relation for relation in ledger.relations})
 
     def test_disagreement_is_not_erased(self):
         _, _, ledger = self._build("計画に賛成です。計画には反対です。")
