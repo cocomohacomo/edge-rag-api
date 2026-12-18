@@ -2,7 +2,7 @@ name: Offline RAG Prototype Tests
 
 on:
   push:
-    branches: [main, feature/standalone-windows-rag, feature/rag-quality-gates-v2]
+    branches: [main, feature/standalone-windows-rag, feature/rag-quality-gates-v2, 'feature/transcript-*']
   pull_request:
     branches: [main, feature/rwkv7-adaptive-generation-budget]
 
