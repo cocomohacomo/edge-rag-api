@@ -109,7 +109,7 @@ def _topic_label(claims: tuple[LedgerClaim, ...]) -> str:
 
 
 _CONDITION_SPLIT_RE = re.compile(
-    r"^(?P<condition>.+?)(?P<operator>場合に限り|場合は|場合、|ときは|とき、|を条件に|であれば|ならば)(?P<target>.+)$"
+    r"^(?P<condition>.+?)(?P<operator>場合に限り|場合は|場合、|ときは|とき、|を条件に|であれば|ならば|れば|たら|なら)(?P<target>.+)$"
 )
 _CONDITION_PART_RE = re.compile(r"(?:、|かつ|および|または)")
 
