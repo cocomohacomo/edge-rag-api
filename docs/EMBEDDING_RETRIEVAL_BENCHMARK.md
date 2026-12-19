@@ -116,3 +116,15 @@ The lexical, embedding-only, and hybrid mode summaries report both the legacy al
 Candidate-prefilter and cosine-threshold reports now expose answerable-only Gold Recall@5/10 and MRR separately from no-answer retrieval exposure. Candidate reports also include answerable-only lexical candidate coverage and answerable counts at each challenge level. Legacy all-query fields remain for compatibility, but they must not be used as the primary relevance score because explicitly unanswerable probes have no relevant source and would depress recall by construction. Challenge groups containing only no-answer probes report null answerable recall rather than zero.
 
 Use the answerable-only metrics to assess recall preservation, then inspect no-answer retrieval false-positive rate as an independent signal. A low false-positive rate does not establish correct answer abstention. The current 46-query synthetic Gold corpus is still too small and curated to set production acceptance thresholds or choose a candidate cap/score threshold. No prefilter or threshold is promoted to a default by this reporting change.
+
+## Gold corpus expansion (76 queries / 27 documents)
+
+The curated synthetic corpus now contains 27 Japanese operational-policy documents and 76 queries. It includes software/runtime constraints, information security, access lifecycle, procurement, leave, travel expenses, meeting records, data correction, support hours, document numbering and staff training.
+
+The added probes cover:
+- paraphrases and vocabulary mismatch across administrative wording;
+- deadline, quantity and conditional constraints;
+- negated/forbidden operations and near-miss quantities;
+- explicitly unanswerable hard negatives that mention related entities but request facts absent from the corpus.
+
+The corpus consistency test enforces unique IDs and sources, valid answerable source references, empty source lists for no-answer probes, populated challenge labels, minimum corpus size, and minimum coverage for key challenge classes. The dataset is still synthetic and curated: it must not be treated as representative of real municipal or enterprise document distributions. It is suitable for regression and pipeline diagnostics, not for selecting a production similarity threshold or proving semantic quality. Real-model evaluation still requires a locally supplied pinned multilingual-e5-small model and, for adoption, a representative anonymized corpus.
