@@ -18,8 +18,8 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
                 {"source": "meeting.md", "text": "会議の担当者は佐藤です。"},
             ],
             "queries": [
-                {"id": "q1", "query": "申請の締切はいつですか", "relevant_sources": ["deadline.md"]},
-                {"id": "q2", "query": "会議担当者を教えて", "relevant_sources": ["meeting.md"]},
+                {"id": "q1", "query": "申請の締切はいつですか", "relevant_sources": ["deadline.md"], "challenge_type": "deadline"},
+                {"id": "q2", "query": "会議担当者を教えて", "relevant_sources": ["meeting.md"], "challenge_type": "hard_negative"},
             ],
         }
 
@@ -60,8 +60,8 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
         self.assertIn("hybrid_gold", one["cases"][0])
         self.assertIn("challenge_type", one["cases"][0])
         self.assertIn("challenge_breakdown", one)
-        self.assertEqual(one["challenge_breakdown"]["vocabulary_mismatch"]["query_count"], 5)
-        self.assertEqual(one["challenge_breakdown"]["hard_negative"]["query_count"], 2)
+        self.assertEqual(one["challenge_breakdown"]["deadline"]["query_count"], 1)
+        self.assertEqual(one["challenge_breakdown"]["hard_negative"]["query_count"], 1)
 
     def test_zero_warmup_is_supported(self):
         result = run_benchmark(
