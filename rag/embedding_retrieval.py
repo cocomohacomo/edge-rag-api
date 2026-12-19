@@ -271,12 +271,13 @@ class EmbeddingIndex:
                     raise RuntimeError(
                         f"Non-finite stored embedding for chunk {valid_rows[bad_index]['id']}"
                     )
+                zero_rows = np.linalg.norm(matrix, axis=1) <= 1e-12
                 scores = matrix @ np.asarray(q, dtype=np.float32)
-                scored = zip(valid_rows, scores.tolist())
-                for row, raw_score in scored:
-                    score = float(raw_score)
-                    if not any(row["vector"]):
+                scored = zip(valid_rows, scores.tolist(), zero_rows.tolist())
+                for row, raw_score, is_zero in scored:
+                    if is_zero:
                         continue
+                    score = float(raw_score)
                     chunk_id = int(row["id"])
                     item = {
                         "id": chunk_id, "text": row["content"], "source": row["title"],
