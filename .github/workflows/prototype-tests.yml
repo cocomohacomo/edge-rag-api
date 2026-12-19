@@ -46,6 +46,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Install optional NumPy acceleration
+        run: python -m pip install numpy
       - name: Run synthetic 10k/100k embedding scale simulation
         run: python benchmarks/simulate_embedding_scale.py --sizes 10000 100000 --queries 3 --batch-size 32 --output embedding-scale-simulation.json
       - name: Upload scale simulation results
@@ -55,3 +57,15 @@ jobs:
           name: embedding-scale-simulation
           path: embedding-scale-simulation.json
           if-no-files-found: warn
+
+  embedding-numpy-path:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install NumPy
+        run: python -m pip install numpy
+      - name: Verify accelerated and fallback embedding search
+        run: python -m unittest tests.test_embedding_retrieval -v
