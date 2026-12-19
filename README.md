@@ -18,11 +18,17 @@ launcher\start.bat
 または `python rag\cli.py ingest <file-or-folder>` / `python rag\cli.py search "検索語"`。
 
 ## 重要な制約
-- 初版はBM25/日本語文字bigramによる語彙検索です。ONNX埋め込み・ベクトル検索は未実装。
+- 標準構成はBM25/日本語文字bigramによる語彙検索です。ONNX埋め込み検索は任意機能で、初期設定では無効です。モデルファイルは同梱せず、自動取得もしません。
 - LLMは未接続です。回答は検索根拠の抜粋であり、要約・推論生成ではありません。
 - スキャンPDFのOCRは未対応。
 - `runtime/python`、LLM、Embedding、pypdf等の依存物は配布用USBパッケージ工程で別PCから収集します。現時点のリポジトリはソースプロトタイプです。
 - 1MはLLMの単一プロンプト長ではなく、RAG保管・検索対象容量の目標として扱います。
+
+## 任意の埋め込み検索と比較評価
+
+CPU版ONNX Runtimeによるローカル埋め込み検索を追加できます。利用する場合のみ依存を導入し、モデルファイルと tokenizer を `models/embedding/multilingual-e5-small` に手動配置して、`config/config.json` の `retrieval.embedding.enabled` を `true` にします。未配置の場合も既存の語彙検索はそのまま利用できます。
+
+語彙検索・埋め込み検索・ハイブリッド検索の同一条件比較は [ベンチマーク手順](docs/EMBEDDING_RETRIEVAL_BENCHMARK.md) を参照してください。実モデルの評価が終わるまでは、埋め込み検索を標準設定にしません。
 
 ## テスト
 ```bash
