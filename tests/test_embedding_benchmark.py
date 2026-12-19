@@ -38,6 +38,12 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
             self.assertEqual(result["modes"][mode]["query_count"], 6)
             self.assertEqual(result["modes"][mode]["no_answer_query_count"], 2)
             self.assertIn("no_answer_retrieval_false_positive_rate", result["modes"][mode])
+            self.assertEqual(result["modes"][mode]["answerable_query_count"], 2)
+            self.assertEqual(result["modes"][mode]["answerable_sample_count"], 4)
+            self.assertIn("answerable_recall@5", result["modes"][mode])
+            self.assertIn("challenge_breakdown", result["modes"][mode])
+            self.assertEqual(result["modes"][mode]["challenge_breakdown"]["hard_negative"]["no_answer_query_count"], 2)
+            self.assertIsNone(result["modes"][mode]["challenge_breakdown"]["hard_negative"]["answerable_recall@5"])
 
     def test_candidate_diagnostics_report_end_to_end_latency_and_recall(self):
         result = run_benchmark(
@@ -74,6 +80,7 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
         self.assertEqual(threshold_diagnostics["0.2"]["no_answer_query_count"], 1)
         self.assertEqual(threshold_diagnostics["0.2"]["no_answer_retrieval_false_positive_rate"], 1.0)
         self.assertEqual(len(threshold_diagnostics["0.2"]["cases"]), 3)
+        self.assertEqual(result["modes"]["embedding"]["challenge_breakdown"]["deadline"]["answerable_query_count"], 1)
         self.assertTrue(one["cases"][2]["expected_no_answer"])
         self.assertTrue(one["cases"][2]["retrieval_false_positive"])
 
