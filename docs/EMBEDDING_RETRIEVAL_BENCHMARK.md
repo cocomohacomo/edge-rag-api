@@ -60,3 +60,10 @@ A separate CI job installs NumPy and runs the embedding retrieval tests to exerc
 ## Real-model benchmark interpretation
 
 Use the locally supplied pinned multilingual-E5-small model files. The benchmark report separates model load, index build, first query, warm-up, and steady-state timings. Compare only runs with matching model revision, runtime versions, thread settings, and hardware. GitHub-hosted synthetic timings are not substitutes for Windows/i5 measurements. Embedding remains disabled by default until real-model retrieval quality, existing semantic Gold gates, and target-device resource budgets pass.
+
+
+## Candidate-prefilter investigation
+
+The optional `EmbeddingIndex.search(..., candidate_ids=...)` path restricts the SQLite lookup to an explicit bounded candidate set (maximum 900 IDs). Exhaustive search remains the default. It is not safe to enable lexical-only prefiltering without measuring recall, because vocabulary-mismatch queries can have relevant semantic results outside the lexical candidate set.
+
+Both the scale simulation and real-model Gold benchmark report candidate-set size, latency, overlap with exhaustive semantic top-k, and Gold recall. Synthetic overlap is only a plumbing diagnostic because its lexical and vector categories are deliberately correlated. Adoption requires real E5 Gold results with no unacceptable recall regression, including vocabulary-mismatch and low-lexical-match cases. Candidate generation must eventually combine independent signals or use a semantic coarse index if lexical-only recall is inadequate.
