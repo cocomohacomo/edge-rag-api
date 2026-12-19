@@ -111,6 +111,11 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
             lexical_ms, semantic_ms, python_semantic_ms, hybrid_ms, hybrid_end_to_end_ms = [], [], [], [], []
             exact_top1 = {"lexical": 0, "embedding": 0, "hybrid": 0}
             topk_checks = 0
+            candidate_sizes = (50, 100, 250, 500)
+            candidate_trials = {
+                size: {"latencies_ms": [], "semantic_top7_overlap": [], "candidate_counts": []}
+                for size in candidate_sizes
+            }
             for case in queries:
                 # This timer measures the actual hybrid request path only:
                 # lexical retrieval + NumPy semantic retrieval + RRF.
@@ -122,6 +127,26 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 started = time.perf_counter()
                 semantic = index.search(case["query"], 7)
                 semantic_ms.append((time.perf_counter() - started) * 1000)
+
+                # Compare lexical prefilter sizes against exhaustive semantic top-7.
+                # This is intentionally a diagnostic only: synthetic lexical and
+                # embedding signals are correlated by construction.
+                exhaustive_ids = {row["id"] for row in semantic}
+                for candidate_size, trial in candidate_trials.items():
+                    candidate_lexical, _ = search_with_diagnostics(
+                        store, case["query"], candidate_size
+                    )
+                    candidate_ids = [row["id"] for row in candidate_lexical]
+                    started = time.perf_counter()
+                    candidate_hits = index.search(
+                        case["query"], 7, candidate_ids=candidate_ids
+                    )
+                    trial["latencies_ms"].append((time.perf_counter() - started) * 1000)
+                    candidate_hit_ids = {row["id"] for row in candidate_hits}
+                    trial["semantic_top7_overlap"].append(
+                        len(exhaustive_ids & candidate_hit_ids) / max(len(exhaustive_ids), 1)
+                    )
+                    trial["candidate_counts"].append(len(candidate_ids))
 
                 started = time.perf_counter()
                 hybrid = fuse_hybrid_results(lexical, semantic, 10)
@@ -164,6 +189,21 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                     key: round(value / len(queries), 4) for key, value in exact_top1.items()
                 },
                 "topk_limit_checks_passed": topk_checks == len(queries),
+                "candidate_prefilter_diagnostics": {
+                    str(size): {
+                        "semantic_top7_overlap_mean": round(
+                            statistics.mean(trial["semantic_top7_overlap"]), 4
+                        ),
+                        "semantic_top7_overlap_min": round(
+                            min(trial["semantic_top7_overlap"]), 4
+                        ),
+                        "candidate_count_mean": round(
+                            statistics.mean(trial["candidate_counts"]), 1
+                        ),
+                        "embedding_search_latency": stats(trial["latencies_ms"]),
+                    }
+                    for size, trial in candidate_trials.items()
+                },
                 "latency": {
                     "lexical": stats(lexical_ms),
                     "embedding_numpy": stats(semantic_ms),
