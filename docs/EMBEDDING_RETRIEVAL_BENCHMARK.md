@@ -39,13 +39,15 @@ JSON結果にはRecall@1/5/10、MRR、P50/P95、索引構築時間、索引構�
 
 CIはFakeEncoderでベンチマーク実行経路と指標計算を検証する。実際のE5 ONNXモデルの精度・速度・メモリは測定しない。モデルファイルの配布元、ライセンス、ONNX入出力仕様、Windows CPU実行互換性を確認した後に実機評価する。
 
-
 ## GitHub Actions synthetic scale simulation
 
-The feature branch workflow runs `benchmarks/simulate_embedding_scale.py` for 10,000 and 100,000 synthetic documents. It records SQLite seed time, embedding-index build time and throughput, encoder batch bound, process peak RSS, lexical/embedding/hybrid query latency, and top-1 plumbing checks. The JSON is uploaded as the `embedding-scale-simulation` artifact. Each query performs one semantic scan; the top-k assertion reuses that result rather than issuing another full scan. Search scores normalized vectors in 256-row SQLite batches using NumPy matrix multiplication when available, with a pure-Python fallback.
+The feature branch workflow runs `benchmarks/simulate_embedding_scale.py` for 10,000 and 100,000 synthetic documents. It records SQLite seed time, embedding-index build time and throughput, encoder batch bound, process peak RSS, lexical/embedding/hybrid query latency, and top-1 plumbing checks. The JSON is uploaded as the `embedding-scale-simulation` artifact.
+
+The simulation measures the actual hybrid request path as lexical retrieval + one NumPy semantic scan + RRF. A separate pure-Python semantic scan is timed outside the hybrid timer for implementation comparison. The two semantic result rankings must match, and top-k is checked on the NumPy result. This separation prevents the slower fallback comparison from contaminating the reported hybrid end-to-end latency.
+
+Search scores normalized vectors in 256-row SQLite batches using NumPy matrix multiplication when available, with a pure-Python fallback.
 
 This simulation uses a deterministic category-coded 384-dimensional encoder. It validates data-path behavior and approximate algorithmic scaling only. It is not a substitute for multilingual-E5 accuracy, ONNX runtime, Windows/i5 latency, or real corpus evaluation. Do not use its synthetic top-1 accuracy as evidence of semantic retrieval quality.
-
 
 ## NumPy acceleration comparison
 
