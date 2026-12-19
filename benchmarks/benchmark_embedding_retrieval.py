@@ -206,6 +206,7 @@ def run_benchmark(
                     "query_count": 0,
                     "result_counts": [],
                     "gold_metrics": [],
+                    "answerable_gold_metrics": [],
                     "no_answer_false_positives": [],
                     "cases": [],
                 }
@@ -219,6 +220,10 @@ def run_benchmark(
                     "semantic_topk_overlap": [],
                     "semantic_gold_metrics": [],
                     "hybrid_gold_metrics": [],
+                    "answerable_semantic_gold_metrics": [],
+                    "answerable_hybrid_gold_metrics": [],
+                    "answerable_lexical_candidate_gold_coverage": [],
+                    "answerable_query_count": 0,
                     "lexical_candidate_gold_coverage": [],
                     "candidate_counts": [],
                     "cases": [],
@@ -247,6 +252,8 @@ def run_benchmark(
                     expected_no_answer = bool(query_case.get("expected_no_answer", False))
                     if expected_no_answer:
                         threshold_metrics["no_answer_false_positives"].append(int(bool(accepted)))
+                    else:
+                        threshold_metrics["answerable_gold_metrics"].append(gold_metrics)
                     threshold_metrics["cases"].append({
                         "query_id": query_case.get("id"),
                         "challenge_type": query_case.get("challenge_type", "unspecified"),
@@ -296,8 +303,20 @@ def run_benchmark(
                     if expected_no_answer:
                         metrics["no_answer_query_count"] += 1
                         metrics["no_answer_false_positives"].append(false_positive)
+                    else:
+                        metrics["answerable_query_count"] += 1
+                        metrics["answerable_semantic_gold_metrics"].append(
+                            _rank_metrics([row["source"] for row in restricted], relevant)
+                        )
+                        metrics["answerable_hybrid_gold_metrics"].append(
+                            _rank_metrics([row["source"] for row in hybrid], relevant)
+                        )
+                        metrics["answerable_lexical_candidate_gold_coverage"].append(
+                            int(any(row["source"] in relevant for row in lexical_candidates))
+                        )
                     group = metrics["challenge_groups"].setdefault(challenge_type, {
                         "query_count": 0,
+                        "answerable_query_count": 0,
                         "lexical_candidate_gold_coverage": [],
                         "semantic_gold_recall@5": [],
                         "hybrid_gold_recall@5": [],
@@ -309,15 +328,17 @@ def run_benchmark(
                     if expected_no_answer:
                         group["no_answer_query_count"] += 1
                         group["no_answer_false_positives"].append(false_positive)
-                    group["lexical_candidate_gold_coverage"].append(
-                        int(any(row["source"] in relevant for row in lexical_candidates))
-                    )
-                    group["semantic_gold_recall@5"].append(
-                        _rank_metrics([row["source"] for row in restricted], relevant)["recall@5"]
-                    )
-                    group["hybrid_gold_recall@5"].append(
-                        _rank_metrics([row["source"] for row in hybrid], relevant)["recall@5"]
-                    )
+                    else:
+                        group["answerable_query_count"] += 1
+                        group["lexical_candidate_gold_coverage"].append(
+                            int(any(row["source"] in relevant for row in lexical_candidates))
+                        )
+                        group["semantic_gold_recall@5"].append(
+                            _rank_metrics([row["source"] for row in restricted], relevant)["recall@5"]
+                        )
+                        group["hybrid_gold_recall@5"].append(
+                            _rank_metrics([row["source"] for row in hybrid], relevant)["recall@5"]
+                        )
                     group["semantic_topk_overlap"].append(
                         len(exhaustive_ids & restricted_ids) / max(len(exhaustive_ids), 1)
                     )
@@ -355,6 +376,16 @@ def run_benchmark(
                     "gold_recall@5": round(
                         statistics.mean([m["recall@5"] for m in values["gold_metrics"]]), 4
                     ),
+                    "answerable_query_count": len(values["answerable_gold_metrics"]),
+                    "answerable_gold_recall@5": round(
+                        statistics.mean([m["recall@5"] for m in values["answerable_gold_metrics"]]), 4
+                    ) if values["answerable_gold_metrics"] else None,
+                    "answerable_gold_recall@10": round(
+                        statistics.mean([m["recall@10"] for m in values["answerable_gold_metrics"]]), 4
+                    ) if values["answerable_gold_metrics"] else None,
+                    "answerable_gold_mrr": round(
+                        statistics.mean([m["reciprocal_rank"] for m in values["answerable_gold_metrics"]]), 4
+                    ) if values["answerable_gold_metrics"] else None,
                     "gold_recall@10": round(
                         statistics.mean([m["recall@10"] for m in values["gold_metrics"]]), 4
                     ),
@@ -382,6 +413,25 @@ def run_benchmark(
                     "lexical_candidate_gold_coverage": round(
                         statistics.mean(values["lexical_candidate_gold_coverage"]), 4
                     ),
+                    "answerable_query_count": values["answerable_query_count"],
+                    "answerable_lexical_candidate_gold_coverage": round(
+                        statistics.mean(values["answerable_lexical_candidate_gold_coverage"]), 4
+                    ) if values["answerable_lexical_candidate_gold_coverage"] else None,
+                    "answerable_semantic_gold_recall@5": round(
+                        statistics.mean([m["recall@5"] for m in values["answerable_semantic_gold_metrics"]]), 4
+                    ) if values["answerable_semantic_gold_metrics"] else None,
+                    "answerable_semantic_gold_recall@10": round(
+                        statistics.mean([m["recall@10"] for m in values["answerable_semantic_gold_metrics"]]), 4
+                    ) if values["answerable_semantic_gold_metrics"] else None,
+                    "answerable_hybrid_gold_recall@5": round(
+                        statistics.mean([m["recall@5"] for m in values["answerable_hybrid_gold_metrics"]]), 4
+                    ) if values["answerable_hybrid_gold_metrics"] else None,
+                    "answerable_hybrid_gold_recall@10": round(
+                        statistics.mean([m["recall@10"] for m in values["answerable_hybrid_gold_metrics"]]), 4
+                    ) if values["answerable_hybrid_gold_metrics"] else None,
+                    "answerable_hybrid_gold_mrr": round(
+                        statistics.mean([m["reciprocal_rank"] for m in values["answerable_hybrid_gold_metrics"]]), 4
+                    ) if values["answerable_hybrid_gold_metrics"] else None,
                     "semantic_topk_overlap_mean": round(
                         statistics.mean(values["semantic_topk_overlap"]), 4
                     ),
@@ -428,15 +478,16 @@ def run_benchmark(
                     "challenge_breakdown": {
                         challenge: {
                             "query_count": group["query_count"],
+                            "answerable_query_count": group["answerable_query_count"],
                             "lexical_candidate_gold_coverage": round(
                                 statistics.mean(group["lexical_candidate_gold_coverage"]), 4
-                            ),
+                            ) if group["lexical_candidate_gold_coverage"] else None,
                             "semantic_gold_recall@5": round(
                                 statistics.mean(group["semantic_gold_recall@5"]), 4
-                            ),
+                            ) if group["semantic_gold_recall@5"] else None,
                             "hybrid_gold_recall@5": round(
                                 statistics.mean(group["hybrid_gold_recall@5"]), 4
-                            ),
+                            ) if group["hybrid_gold_recall@5"] else None,
                             "semantic_topk_overlap_mean": round(
                                 statistics.mean(group["semantic_topk_overlap"]), 4
                             ),
