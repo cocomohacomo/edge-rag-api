@@ -37,6 +37,7 @@ _STOP_TERMS = frozenset({
 })
 _TOPIC_SHIFT_RE = re.compile(r"(?:話題を変え|次の議題|別件ですが|さて次に|続いて)")
 _CORRECTION_MARKER_RE = re.compile(r"^(?:訂正します|正しくは|言い直します)[。！!]*$")
+_WITHDRAWAL_MARKER_RE = re.compile(r"^(?:撤回します|取り下げます|取り消します)[。！!]*$")
 _DEFAULT_GAP_MS = 180_000
 
 
@@ -89,7 +90,10 @@ def segment_topics(
         current_terms = _terms(text)
         explicit_shift = bool(_TOPIC_SHIFT_RE.search(text))
         correction_marker = bool(_CORRECTION_MARKER_RE.fullmatch(text))
-        correction_bridge = correction_marker or previous_was_correction_marker
+        withdrawal_marker = bool(_WITHDRAWAL_MARKER_RE.fullmatch(text))
+        correction_bridge = (
+            correction_marker or withdrawal_marker or previous_was_correction_marker
+        )
         timed_gap = (
             previous_end is not None
             and item.start_ms is not None

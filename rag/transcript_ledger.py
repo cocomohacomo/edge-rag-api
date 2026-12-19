@@ -108,7 +108,10 @@ def build_transcript_ledger(
                 evidence=(_evidence(item),),
             )
 
-            if pending_correction_target is not None:
+            if pending_correction_target is not None and pending_correction_target.speaker_id != claim.speaker_id:
+                pending_correction_target = None
+
+            if pending_correction_target is not None and pending_correction_target.speaker_id == claim.speaker_id:
                 claims[claims.index(pending_correction_target)] = _with_status(
                     pending_correction_target, "superseded"
                 )
@@ -119,7 +122,7 @@ def build_transcript_ledger(
                     evidence=claim.evidence,
                 ))
                 pending_correction_target = None
-            elif withdrawal and prior_substantive is not None:
+            elif withdrawal and prior_substantive is not None and prior_substantive.speaker_id == claim.speaker_id:
                 claims[claims.index(prior_substantive)] = _with_status(
                     prior_substantive, "withdrawn"
                 )
@@ -144,7 +147,7 @@ def build_transcript_ledger(
                     ))
 
             claims.append(claim)
-            if correction_marker and prior_substantive is not None:
+            if correction_marker and prior_substantive is not None and prior_substantive.speaker_id == claim.speaker_id:
                 pending_correction_target = prior_substantive
             elif not correction_marker and not withdrawal:
                 prior_substantive = claim

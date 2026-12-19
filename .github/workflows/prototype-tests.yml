@@ -2,7 +2,7 @@ name: Offline RAG Prototype Tests
 
 on:
   push:
-    branches: [main, feature/standalone-windows-rag, feature/rag-quality-gates-v2]
+    branches: [main, feature/standalone-windows-rag, feature/rag-quality-gates-v2, 'feature/transcript-*']
   pull_request:
     branches: [main, feature/rwkv7-adaptive-generation-budget]
 
@@ -18,10 +18,19 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Evaluate semantic Gold corpus
         run: python benchmarks/evaluate_semantic_gold.py --gold benchmarks/semantic_gold.jsonl --output semantic-gold-results.json
+      - name: Evaluate transcript summary Gold corpus
+        run: python benchmarks/evaluate_transcript_summary_gold.py --gold benchmarks/transcript_summary_gold.jsonl --output transcript-summary-gold-results.json
       - name: Upload semantic Gold metrics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: semantic-gold-metrics
           path: semantic-gold-results.json
+          if-no-files-found: warn
+      - name: Upload transcript summary Gold metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: transcript-summary-gold-metrics
+          path: transcript-summary-gold-results.json
           if-no-files-found: warn
