@@ -168,13 +168,18 @@ def run_benchmark(
                             modes[mode]["recall"][k].append(metrics[f"recall@{k}"])
                         modes[mode]["mrr"].append(metrics["reciprocal_rank"])
 
+            candidate_sizes = (1, 2, 5, 10, 25, 50, 100)
             candidate_diagnostics = {
                 str(candidate_size): {
-                    "latencies_ms": [],
+                    "embedding_latencies_ms": [],
+                    "end_to_end_latencies_ms": [],
                     "semantic_topk_overlap": [],
-                    "gold_recall": [],
+                    "semantic_gold_metrics": [],
+                    "hybrid_gold_metrics": [],
+                    "lexical_candidate_gold_coverage": [],
+                    "candidate_counts": [],
                 }
-                for candidate_size in (10, 25, 50, 100)
+                for candidate_size in candidate_sizes
             }
             for query_case in gold["queries"]:
                 query = query_case["query"]
@@ -182,35 +187,93 @@ def run_benchmark(
                 exhaustive = index.search(query, max(top_k * 4, 20))
                 exhaustive_ids = {row["id"] for row in exhaustive}
                 for candidate_size, metrics in candidate_diagnostics.items():
+                    # Time the complete candidate path, including lexical candidate
+                    # generation, query encoding, restricted vector scan and RRF.
+                    end_to_end_started = time.perf_counter()
                     lexical_candidates, _ = search_with_diagnostics(
                         store, query, int(candidate_size), include_ids=True
                     )
                     candidate_ids = [row["id"] for row in lexical_candidates]
-                    started = time.perf_counter()
+                    embedding_started = time.perf_counter()
                     restricted = index.search(
                         query, max(top_k * 4, 20), candidate_ids=candidate_ids
                     )
-                    metrics["latencies_ms"].append((time.perf_counter() - started) * 1000)
+                    metrics["embedding_latencies_ms"].append(
+                        (time.perf_counter() - embedding_started) * 1000
+                    )
+                    hybrid = fuse_hybrid_results(
+                        lexical_candidates, restricted, max(top_k, 10)
+                    )
+                    metrics["end_to_end_latencies_ms"].append(
+                        (time.perf_counter() - end_to_end_started) * 1000
+                    )
                     restricted_ids = {row["id"] for row in restricted}
                     metrics["semantic_topk_overlap"].append(
                         len(exhaustive_ids & restricted_ids) / max(len(exhaustive_ids), 1)
                     )
-                    metrics["gold_recall"].append(
-                        _rank_metrics([row["source"] for row in restricted], relevant)["recall@10"]
+                    metrics["semantic_gold_metrics"].append(
+                        _rank_metrics([row["source"] for row in restricted], relevant)
                     )
+                    metrics["hybrid_gold_metrics"].append(
+                        _rank_metrics([row["source"] for row in hybrid], relevant)
+                    )
+                    metrics["lexical_candidate_gold_coverage"].append(
+                        int(any(row["source"] in relevant for row in lexical_candidates))
+                    )
+                    metrics["candidate_counts"].append(len(candidate_ids))
 
             candidate_summary = {
                 size: {
-                    "query_count": len(values["latencies_ms"]),
+                    "query_count": len(values["embedding_latencies_ms"]),
+                    "candidate_count_mean": round(
+                        statistics.mean(values["candidate_counts"]), 2
+                    ),
+                    "candidate_count_max": max(values["candidate_counts"], default=0),
+                    "candidate_filter_effective_query_count": sum(
+                        count < indexed_chunks for count in values["candidate_counts"]
+                    ),
+                    "lexical_candidate_gold_coverage": round(
+                        statistics.mean(values["lexical_candidate_gold_coverage"]), 4
+                    ),
                     "semantic_topk_overlap_mean": round(
                         statistics.mean(values["semantic_topk_overlap"]), 4
                     ),
                     "semantic_topk_overlap_min": round(
                         min(values["semantic_topk_overlap"]), 4
                     ),
-                    "gold_recall@10": round(statistics.mean(values["gold_recall"]), 4),
-                    "latency_p50_ms": _percentile(values["latencies_ms"], 0.50),
-                    "latency_p95_ms": _percentile(values["latencies_ms"], 0.95),
+                    "semantic_gold_recall@1": round(
+                        statistics.mean([m["recall@1"] for m in values["semantic_gold_metrics"]]), 4
+                    ),
+                    "semantic_gold_recall@5": round(
+                        statistics.mean([m["recall@5"] for m in values["semantic_gold_metrics"]]), 4
+                    ),
+                    "semantic_gold_recall@10": round(
+                        statistics.mean([m["recall@10"] for m in values["semantic_gold_metrics"]]), 4
+                    ),
+                    "semantic_gold_mrr": round(
+                        statistics.mean([m["reciprocal_rank"] for m in values["semantic_gold_metrics"]]), 4
+                    ),
+                    "hybrid_gold_recall@5": round(
+                        statistics.mean([m["recall@5"] for m in values["hybrid_gold_metrics"]]), 4
+                    ),
+                    "hybrid_gold_recall@10": round(
+                        statistics.mean([m["recall@10"] for m in values["hybrid_gold_metrics"]]), 4
+                    ),
+                    "hybrid_gold_mrr": round(
+                        statistics.mean([m["reciprocal_rank"] for m in values["hybrid_gold_metrics"]]), 4
+                    ),
+                    "embedding_latency_p50_ms": _percentile(
+                        values["embedding_latencies_ms"], 0.50
+                    ),
+                    "embedding_latency_p95_ms": _percentile(
+                        values["embedding_latencies_ms"], 0.95
+                    ),
+                    "end_to_end_latency_p50_ms": _percentile(
+                        values["end_to_end_latencies_ms"], 0.50
+                    ),
+                    "end_to_end_latency_p95_ms": _percentile(
+                        values["end_to_end_latencies_ms"], 0.95
+                    ),
                 }
                 for size, values in candidate_diagnostics.items()
             }
