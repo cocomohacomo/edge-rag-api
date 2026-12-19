@@ -112,6 +112,8 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
             exact_top1 = {"lexical": 0, "embedding": 0, "hybrid": 0}
             topk_checks = 0
             for case in queries:
+                # This timer measures the actual hybrid request path only:
+                # lexical retrieval + NumPy semantic retrieval + RRF.
                 hybrid_started = time.perf_counter()
                 started = time.perf_counter()
                 lexical, _ = search_with_diagnostics(store, case["query"], 10)
@@ -122,16 +124,17 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 semantic_ms.append((time.perf_counter() - started) * 1000)
 
                 started = time.perf_counter()
-                python_semantic = python_index.search(case["query"], 7)
-                python_semantic_ms.append((time.perf_counter() - started) * 1000)
-
-                if [row["id"] for row in semantic] != [row["id"] for row in python_semantic]:
-                    raise AssertionError("NumPy and Python search paths returned different rankings")
-
-                started = time.perf_counter()
                 hybrid = fuse_hybrid_results(lexical, semantic, 10)
                 hybrid_ms.append((time.perf_counter() - started) * 1000)
                 hybrid_end_to_end_ms.append((time.perf_counter() - hybrid_started) * 1000)
+
+                # The fallback parity scan is deliberately outside the hybrid
+                # timer so comparison overhead cannot inflate end-to-end latency.
+                started = time.perf_counter()
+                python_semantic = python_index.search(case["query"], 7)
+                python_semantic_ms.append((time.perf_counter() - started) * 1000)
+                if [row["id"] for row in semantic] != [row["id"] for row in python_semantic]:
+                    raise AssertionError("NumPy and Python search paths returned different rankings")
 
                 for mode, rows in (("lexical", lexical), ("embedding", semantic), ("hybrid", hybrid)):
                     if rows and rows[0]["source"].startswith(case["expected"] + "-"):
@@ -174,7 +177,7 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 },
                 "limitations": [
                     "Synthetic category encoder is not a trained embedding model.",
-                    "Each query performs one full-index scan per implementation (NumPy and Python) for direct comparison; top-k is checked on those results.",
+                    "Each query performs one full-index scan per implementation (NumPy and Python) for direct comparison; only the NumPy scan is included in hybrid end-to-end latency.",
                     "Category-coded vectors do not measure Japanese semantic retrieval quality.",
                     "GitHub-hosted runner timings are not representative of the target i5 laptop.",
                     "Peak RSS is process high-water mark and can include earlier test phases.",
