@@ -36,6 +36,18 @@ class RetrievalV2Tests(unittest.TestCase):
         self.assertIn("bigram", diag["channels"])
         self.assertIn("exact_match", diag["channels"])
 
+    def test_internal_candidate_ids_are_opt_in(self):
+        public_hits, _ = search_with_diagnostics(
+            self.store, "検索インデックスの構築方法", 5
+        )
+        internal_hits, _ = search_with_diagnostics(
+            self.store, "検索インデックスの構築方法", 5, include_ids=True
+        )
+        self.assertTrue(public_hits)
+        self.assertTrue(internal_hits)
+        self.assertTrue(all("id" not in row for row in public_hits))
+        self.assertTrue(all(isinstance(row["id"], int) for row in internal_hits))
+
     def test_multi_evidence_query_keeps_memory_and_db_evidence(self):
         hits, _ = search_with_diagnostics(self.store, "8GBメモリ環境でモデルと検索DBを共存できますか", 5)
         sources = {h["source"] for h in hits}
