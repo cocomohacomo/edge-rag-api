@@ -117,7 +117,7 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 lexical_ms.append((time.perf_counter() - started) * 1000)
 
                 started = time.perf_counter()
-                semantic = index.search(case["query"], 20)
+                semantic = index.search(case["query"], 7)
                 semantic_ms.append((time.perf_counter() - started) * 1000)
 
                 started = time.perf_counter()
@@ -128,7 +128,7 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 for mode, rows in (("lexical", lexical), ("embedding", semantic), ("hybrid", hybrid)):
                     if rows and rows[0]["source"].startswith(case["expected"] + "-"):
                         exact_top1[mode] += 1
-                topk_checks += int(len(index.search(case["query"], 7)) <= 7)
+                topk_checks += int(len(semantic) <= 7)
 
             def stats(values):
                 ordered = sorted(values)
@@ -161,6 +161,7 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 },
                 "limitations": [
                     "Synthetic category encoder is not a trained embedding model.",
+                    "Each query performs exactly one semantic full-index scan; top-k is checked on that result.",
                     "Category-coded vectors do not measure Japanese semantic retrieval quality.",
                     "GitHub-hosted runner timings are not representative of the target i5 laptop.",
                     "Peak RSS is process high-water mark and can include earlier test phases.",
