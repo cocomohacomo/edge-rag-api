@@ -102,6 +102,39 @@ class EmbeddingRetrievalTests(unittest.TestCase):
         )
         self.assertEqual(self.index.search("未知の質問", 0), [])
 
+    def test_min_similarity_filters_low_score_results_and_default_is_unchanged(self):
+        self.index.rebuild()
+        exhaustive = self.index.search("申請期限", 5)
+        self.assertEqual(len(exhaustive), 2)
+        filtered = self.index.search("申請期限", 5, min_similarity=0.5)
+        self.assertEqual([row["source"] for row in filtered], ["deadline.md"])
+        self.assertEqual(self.index.search("申請期限", 5, min_similarity=1.0), [])
+        self.assertEqual(self.index.search("申請期限", 5, min_similarity=-1.0), exhaustive)
+
+    def test_min_similarity_validation_rejects_invalid_values(self):
+        self.index.rebuild()
+        for value in (float("nan"), float("inf"), -1.01, 1.01):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "min_similarity"):
+                    self.index.search("申請期限", 5, min_similarity=value)
+
+    def test_min_similarity_numpy_and_python_paths_match(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("NumPy is optional")
+        self.index.rebuild()
+        numpy_hits = EmbeddingIndex(
+            self.store.db, FakeEncoder(), use_numpy=True
+        ).search("申請期限", 5, min_similarity=0.5)
+        python_hits = EmbeddingIndex(
+            self.store.db, FakeEncoder(), use_numpy=False
+        ).search("申請期限", 5, min_similarity=0.5)
+        self.assertEqual(
+            [row["id"] for row in numpy_hits],
+            [row["id"] for row in python_hits],
+        )
+
     def test_candidate_restricted_search_matches_exhaustive_with_full_candidate_set(self):
         self.index.rebuild()
         exhaustive = self.index.search("申請期限", 5)
