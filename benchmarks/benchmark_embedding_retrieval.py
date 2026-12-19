@@ -171,6 +171,19 @@ def run_benchmark(
                             modes[mode]["recall"][k].append(metrics[f"recall@{k}"])
                         modes[mode]["mrr"].append(metrics["reciprocal_rank"])
 
+            # Threshold sweep is evaluated from the exhaustive top-k ranking so
+            # each threshold compares the same encoded query and score ordering.
+            similarity_thresholds = (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8)
+            threshold_diagnostics = {
+                str(threshold): {
+                    "query_count": 0,
+                    "result_counts": [],
+                    "gold_metrics": [],
+                    "no_answer_false_positives": [],
+                    "cases": [],
+                }
+                for threshold in similarity_thresholds
+            }
             candidate_sizes = (1, 2, 5, 10, 25, 50, 100)
             candidate_diagnostics = {
                 str(candidate_size): {
@@ -193,6 +206,28 @@ def run_benchmark(
                 relevant = set(query_case["relevant_sources"])
                 exhaustive = index.search(query, max(top_k * 4, 20))
                 exhaustive_ids = {row["id"] for row in exhaustive}
+                for threshold, threshold_metrics in threshold_diagnostics.items():
+                    threshold_value = float(threshold)
+                    accepted = [
+                        row for row in exhaustive
+                        if float(row["embedding_score"]) >= threshold_value
+                    ]
+                    sources = [row["source"] for row in accepted]
+                    gold_metrics = _rank_metrics(sources, relevant)
+                    threshold_metrics["query_count"] += 1
+                    threshold_metrics["result_counts"].append(len(accepted))
+                    threshold_metrics["gold_metrics"].append(gold_metrics)
+                    expected_no_answer = bool(query_case.get("expected_no_answer", False))
+                    if expected_no_answer:
+                        threshold_metrics["no_answer_false_positives"].append(int(bool(accepted)))
+                    threshold_metrics["cases"].append({
+                        "query_id": query_case.get("id"),
+                        "challenge_type": query_case.get("challenge_type", "unspecified"),
+                        "expected_no_answer": expected_no_answer,
+                        "result_count": len(accepted),
+                        "retrieval_false_positive": bool(expected_no_answer and accepted),
+                        "gold": gold_metrics,
+                    })
                 for candidate_size, metrics in candidate_diagnostics.items():
                     # Time the complete candidate path, including lexical candidate
                     # generation, query encoding, restricted vector scan and RRF.
@@ -286,6 +321,27 @@ def run_benchmark(
                         ),
                     })
 
+            threshold_summary = {
+                threshold: {
+                    "query_count": values["query_count"],
+                    "result_count_mean": round(statistics.mean(values["result_counts"]), 2),
+                    "gold_recall@5": round(
+                        statistics.mean([m["recall@5"] for m in values["gold_metrics"]]), 4
+                    ),
+                    "gold_recall@10": round(
+                        statistics.mean([m["recall@10"] for m in values["gold_metrics"]]), 4
+                    ),
+                    "gold_mrr": round(
+                        statistics.mean([m["reciprocal_rank"] for m in values["gold_metrics"]]), 4
+                    ),
+                    "no_answer_query_count": len(values["no_answer_false_positives"]),
+                    "no_answer_retrieval_false_positive_rate": round(
+                        statistics.mean(values["no_answer_false_positives"]), 4
+                    ) if values["no_answer_false_positives"] else None,
+                    "cases": values["cases"],
+                }
+                for threshold, values in threshold_diagnostics.items()
+            }
             candidate_summary = {
                 size: {
                     "query_count": len(values["embedding_latencies_ms"]),
@@ -405,6 +461,7 @@ def run_benchmark(
                 "rss_mb_after_queries": _rss_mb(),
                 "environment": _environment(encoder),
                 "candidate_prefilter_diagnostics": candidate_summary,
+                "similarity_threshold_diagnostics": threshold_summary,
                 "modes": summary,
                 "limitations": [
                     "Small curated Gold set; not representative of production distribution.",
@@ -413,6 +470,7 @@ def run_benchmark(
                     "First-query timings are measured after model load and index build; model load is reported separately by the CLI.",
                     "Recall measures source retrieval, not factual answer correctness.",
                     "No-answer false-positive rate measures whether retrieval exposes any source for explicitly unanswerable probes; it does not prove answer-generation abstention.",
+                    "Similarity-threshold diagnostics filter the exhaustive top-20-or-greater ranking; thresholds are calibration probes, not production defaults or complete corpus-wide recall estimates.",
                     "Semantic constraint Gold evaluation remains a separate mandatory quality gate.",
                     "GitHub CI does not download or execute the real model; use locally supplied pinned model files for real-model evaluation.",
                 ],
