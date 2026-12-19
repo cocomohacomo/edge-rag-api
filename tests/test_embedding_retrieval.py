@@ -115,6 +115,27 @@ class EmbeddingRetrievalTests(unittest.TestCase):
         hits = self.index.search("申請期限", 5)
         self.assertTrue(all(row["source"] != "deadline.md" for row in hits))
 
+    def test_numpy_and_python_search_paths_agree_when_numpy_available(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("NumPy is optional")
+        self.index.rebuild()
+        numpy_hits = EmbeddingIndex(
+            self.store.db, FakeEncoder(), use_numpy=True
+        ).search("申請期限", 5)
+        python_hits = EmbeddingIndex(
+            self.store.db, FakeEncoder(), use_numpy=False
+        ).search("申請期限", 5)
+        self.assertEqual(
+            [row["id"] for row in numpy_hits],
+            [row["id"] for row in python_hits],
+        )
+        for numpy_row, python_row in zip(numpy_hits, python_hits):
+            self.assertAlmostEqual(
+                numpy_row["embedding_score"], python_row["embedding_score"], places=6
+            )
+
     def test_search_rejects_non_finite_stored_vector(self):
         self.index.rebuild()
         chunk_id = self.store.db.execute(
