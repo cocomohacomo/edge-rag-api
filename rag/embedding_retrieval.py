@@ -36,11 +36,12 @@ class E5SmallOnnxEncoder:
         if not 2 <= int(max_length) <= 512:
             raise ValueError("max_length must be between 2 and the model limit (512)")
         self.max_length = int(max_length)
+        self.threads = max(1, int(threads))
         self.tokenizer = Tokenizer.from_file(str(tokenizer_path))
         self.tokenizer.enable_truncation(max_length=self.max_length)
         self.tokenizer.enable_padding(length=self.max_length)
         options = ort.SessionOptions()
-        options.intra_op_num_threads = max(1, int(threads))
+        options.intra_op_num_threads = self.threads
         options.inter_op_num_threads = 1
         options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         self.session = ort.InferenceSession(
@@ -72,6 +73,11 @@ class E5SmallOnnxEncoder:
             "inputs": self.input_metadata,
             "output": self.output_metadata,
             "max_length": self.max_length,
+            "threads": {
+                "intra_op": self.threads,
+                "inter_op": 1,
+                "execution_mode": "sequential",
+            },
             "expected_dimensions": 384,
             "pooling": "masked_mean_if_token_embeddings",
             "normalization": "l2",
@@ -328,9 +334,6 @@ def fuse_hybrid_results(lexical: list[dict], semantic: list[dict], limit: int = 
             scores[key] = scores.get(key, 0.0) + 1.0 / (rrf_k + rank)
             if channel == "semantic":
                 item["embedding_score"] = row.get("embedding_score")
-                # Retrieval gate still requires lexical overlap, but semantic-only
-                # candidates need a calibrated score field to enter that gate.
-                # Map cosine [-1, 1] to [0, 1]; this is a gate input, not a fact score.
                 if "score" not in item:
                     cosine = max(-1.0, min(1.0, float(row.get("embedding_score", -1.0))))
                     item["score"] = (cosine + 1.0) / 2.0

@@ -12,21 +12,24 @@
 
 モデルファイルと依存パッケージは事前にオフラインで配置する。実行時ダウンロードは行わない。
 
-```powershell
+\`\`\`powershell
 python -m pip install -r requirements-embedding.txt
-python benchmarks/benchmark_embedding_retrieval.py --model-dir models/embedding/multilingual-e5-small --threads 2 --repeats 5
-```
+python benchmarks/inspect_embedding_model.py --model-dir models/embedding/multilingual-e5-small --threads 2
+python benchmarks/benchmark_embedding_retrieval.py --model-dir models/embedding/multilingual-e5-small --threads 2 --repeats 5 --warmup-passes 1
+\`\`\`
 
-JSON結果にはRecall@1/5/10、MRR、P50/P95、索引構築時間、索引構築直後と検索終了後のRSSを記録する。HybridのP50/P95は語彙検索・埋め込み検索・RRF統合の全工程を含む。モデルロード時間はインデックス構築時間と分離する。Windowsではpsutilが導入されている場合にRSSを記録する。
+JSON結果にはRecall@1/5/10、MRR、定常検索P50/P95、初回クエリ時間、索引構築時間、索引構築直後と検索終了後のRSS、Python/SQLite/依存パッケージのバージョン、ONNX入出力メタデータ、Execution Provider、スレッド設定を記録する。モデルロード時間は索引構築・初回検索と分離する。
 
-索引の再構築・差分同期・検索はSQLiteからバッチ単位で読み込み、検索時は正規化済みベクトルを256件単位で読み込み、top-k件だけをヒープに保持する。NumPyが利用可能な場合はバッチ行列積でスコアを計算し、未導入時は純Pythonのバッチ処理へフォールバックする。保存時にL2正規化を保証するため、検索時に全ベクトルのノルムを再計算しない。全コーパスのベクトルや本文をPythonのリストへ一括展開しない。これはメモリ使用量を抑える設計上の検証であり、実際のピークRSSや処理時間の保証ではない。
+初回クエリはモデルロードと索引構築の後、ウォームアップ前に1回測定し、定常P50/P95には含めない。ウォームアップは全Gold質問を指定回数実行し、その後の反復だけを定常測定に使用する。Embedding検索時間にはクエリのtokenize/encodeとSQLiteベクトル走査を含める。Hybrid時間は語彙検索・埋め込み検索・RRF統合を含む。
+
+索引の再構築・差分同期・検索はSQLiteからバッチ単位で読み込み、検索時は正規化済みベクトルを256件単位で読み込み、top-k件だけをヒープに保持する。NumPyが利用可能な場合はバッチ行列積でスコアを計算し、未導入時は純Pythonのバッチ処理へフォールバックする。保存時にL2正規化を保証するため、検索時に全ベクトルのノルムを再計算しない。全コーパスのベクトルや本文をPythonのリストへ一括展開しない。
 
 ## 採用判定
 
 - Recall@5とMRRがlexical基準より改善すること。
 - Recall改善が特定の1質問だけに偏らず、複数の言い換えケースで再現すること。
 - P95とRSSがi5-10310U / RAM 8GBの実機予算内であること。
-- `benchmarks/evaluate_semantic_gold.py` の false_accept / false_reject を増やさないこと。
+- \`benchmarks/evaluate_semantic_gold.py\` の false_accept / false_reject を増やさないこと。
 - 否定、禁止、条件対象、数量・単位、期限の属性検証を検索スコアで代替しないこと。
 
 このGoldセットは初期の回帰用スモークセットであり、実データの分布を代表するものではない。実モデルの導入判断には、利用者文書から匿名化・抽象化した評価質問と正解出典を追加する。
@@ -41,19 +44,19 @@ CIはFakeEncoderでベンチマーク実行経路と指標計算を検証する�
 
 ## GitHub Actions synthetic scale simulation
 
-The feature branch workflow runs `benchmarks/simulate_embedding_scale.py` for 10,000 and 100,000 synthetic documents. It records SQLite seed time, embedding-index build time and throughput, encoder batch bound, process peak RSS, lexical/embedding/hybrid query latency, and top-1 plumbing checks. The JSON is uploaded as the `embedding-scale-simulation` artifact.
+The feature branch workflow runs \`benchmarks/simulate_embedding_scale.py\` for 10,000 and 100,000 synthetic documents. It records SQLite seed time, embedding-index build time and throughput, encoder batch bound, process peak RSS, lexical/embedding/hybrid query latency, and top-1 plumbing checks. The JSON is uploaded as the \`embedding-scale-simulation\` artifact.
 
-The simulation measures the actual hybrid request path as lexical retrieval + one NumPy semantic scan + RRF. A separate pure-Python semantic scan is timed outside the hybrid timer for implementation comparison. The two semantic result rankings must match, and top-k is checked on the NumPy result. This separation prevents the slower fallback comparison from contaminating the reported hybrid end-to-end latency.
-
-Search scores normalized vectors in 256-row SQLite batches using NumPy matrix multiplication when available, with a pure-Python fallback.
-
-This simulation uses a deterministic category-coded 384-dimensional encoder. It validates data-path behavior and approximate algorithmic scaling only. It is not a substitute for multilingual-E5 accuracy, ONNX runtime, Windows/i5 latency, or real corpus evaluation. Do not use its synthetic top-1 accuracy as evidence of semantic retrieval quality.
+The simulation measures the actual hybrid request path as lexical retrieval + one NumPy semantic scan + RRF. A separate pure-Python semantic scan is timed outside the hybrid timer for implementation comparison. The two semantic result rankings must match, and top-k is checked on the NumPy result. This is a data-path and algorithmic scaling test, not semantic-quality evidence.
 
 ## NumPy acceleration comparison
 
 The scale simulation installs NumPy and measures both search implementations over the same indexed vectors:
-- `embedding_numpy`: 256-row matrix multiplication.
-- `embedding_python`: bounded pure-Python fallback.
-- `numpy_speedup_vs_python`: median Python latency divided by median NumPy latency.
+- \`embedding_numpy\`: 256-row matrix multiplication.
+- \`embedding_python\`: bounded pure-Python fallback.
+- \`numpy_speedup_vs_python\`: median Python latency divided by median NumPy latency.
 
-The benchmark asserts identical result ordering for each query. A separate CI job installs NumPy and runs the embedding retrieval tests to exercise both code paths. NumPy remains optional at runtime; missing NumPy selects the pure-Python fallback.
+A separate CI job installs NumPy and runs the embedding retrieval tests to exercise both code paths. NumPy remains optional at runtime; missing NumPy selects the pure-Python fallback.
+
+## Real-model benchmark interpretation
+
+Use the locally supplied pinned multilingual-E5-small model files. The benchmark report separates model load, index build, first query, warm-up, and steady-state timings. Compare only runs with matching model revision, runtime versions, thread settings, and hardware. GitHub-hosted synthetic timings are not substitutes for Windows/i5 measurements. Embedding remains disabled by default until real-model retrieval quality, existing semantic Gold gates, and target-device resource budgets pass.

@@ -1,14 +1,16 @@
 """Compare lexical, embedding-only and hybrid retrieval on a fixed Japanese Gold set.
 
-The harness measures retrieval ranking only. It does not claim semantic answer correctness;
-negation, conditions, quantities and deadlines remain covered by the separate semantic Gold
-validator. Real-model runs require locally supplied ONNX/tokenizer files.
+The harness measures retrieval ranking, not semantic answer correctness. It separates
+model load, index build, first post-index query, warm-up, and steady-state latency.
 """
 from __future__ import annotations
 
 import argparse
+import importlib.metadata
 import json
+import platform
 import statistics
+import sqlite3
 import sys
 import tempfile
 import time
@@ -30,8 +32,7 @@ def _percentile(values: list[float], percentile: float) -> float:
     lower = int(position)
     upper = min(lower + 1, len(ordered) - 1)
     fraction = position - lower
-    value = ordered[lower] * (1.0 - fraction) + ordered[upper] * fraction
-    return round(value, 3)
+    return round(ordered[lower] * (1.0 - fraction) + ordered[upper] * fraction, 3)
 
 
 def _rank_metrics(ranked_sources: list[str], relevant: set[str], ks=(1, 5, 10)) -> dict:
@@ -51,11 +52,52 @@ def _rss_mb() -> float | None:
         return None
 
 
-def run_benchmark(gold: dict, encoder: Any, *, repeats: int = 3, top_k: int = 10) -> dict:
+def _package_version(name: str) -> str | None:
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def _environment(encoder: Any) -> dict:
+    runtime_info = getattr(encoder, "runtime_info", None)
+    return {
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+        "sqlite": sqlite3.sqlite_version,
+        "packages": {
+            "numpy": _package_version("numpy"),
+            "onnxruntime": _package_version("onnxruntime"),
+            "tokenizers": _package_version("tokenizers"),
+            "psutil": _package_version("psutil"),
+        },
+        "encoder_class": type(encoder).__name__,
+        "encoder_runtime": runtime_info() if callable(runtime_info) else None,
+    }
+
+
+def _retrieve(store: Store, index: EmbeddingIndex, query: str, top_k: int) -> tuple[list, list, list]:
+    lexical, _ = search_with_diagnostics(store, query, max(top_k, 10))
+    semantic = index.search(query, max(top_k * 4, 20))
+    hybrid = fuse_hybrid_results(lexical, semantic, max(top_k, 10))
+    return lexical, semantic, hybrid
+
+
+def run_benchmark(
+    gold: dict,
+    encoder: Any,
+    *,
+    repeats: int = 3,
+    top_k: int = 10,
+    warmup_passes: int = 1,
+) -> dict:
     if not gold.get("documents") or not gold.get("queries"):
         raise ValueError("Gold set must contain non-empty documents and queries")
     if repeats < 1:
         raise ValueError("repeats must be >= 1")
+    if warmup_passes < 0:
+        raise ValueError("warmup_passes must be >= 0")
+
     with tempfile.TemporaryDirectory(prefix="edge-rag-embedding-bench-") as temp:
         store = Store(Path(temp) / "benchmark.sqlite3")
         try:
@@ -67,9 +109,31 @@ def run_benchmark(gold: dict, encoder: Any, *, repeats: int = 3, top_k: int = 10
             index_build_ms = round((time.perf_counter() - build_started) * 1000, 3)
             rss_mb_after_index = _rss_mb()
 
+            # Measure one real request before warm-up. Keep it separate from steady-state
+            # percentiles so the report exposes first-use cost instead of hiding it.
+            first_query = gold["queries"][0]["query"]
+            first_started = time.perf_counter()
+            first_lexical, _ = search_with_diagnostics(store, first_query, max(top_k, 10))
+            first_lexical_ms = (time.perf_counter() - first_started) * 1000
+            first_started = time.perf_counter()
+            first_semantic = index.search(first_query, max(top_k * 4, 20))
+            first_embedding_ms = (time.perf_counter() - first_started) * 1000
+            first_started = time.perf_counter()
+            fuse_hybrid_results(first_lexical, first_semantic, max(top_k, 10))
+            first_hybrid_ms = (time.perf_counter() - first_started) * 1000 + first_lexical_ms + first_embedding_ms
+
+            # Warm every query once (or more) before collecting steady-state samples.
+            for _ in range(warmup_passes):
+                for query_case in gold["queries"]:
+                    _retrieve(store, index, query_case["query"], top_k)
+
             modes: dict[str, dict] = {
-                name: {"latencies_ms": [], "cases": [], "recall": {k: [] for k in (1, 5, 10)},
-                       "mrr": []}
+                name: {
+                    "latencies_ms": [],
+                    "cases": [],
+                    "recall": {k: [] for k in (1, 5, 10)},
+                    "mrr": [],
+                }
                 for name in ("lexical", "embedding", "hybrid")
             }
             for query_case in gold["queries"]:
@@ -96,7 +160,8 @@ def run_benchmark(gold: dict, encoder: Any, *, repeats: int = 3, top_k: int = 10
                     for mode, sources in ranked.items():
                         metrics = _rank_metrics(sources, relevant)
                         modes[mode]["cases"].append({
-                            "query_id": query_case["id"], "metrics": metrics,
+                            "query_id": query_case["id"],
+                            "metrics": metrics,
                             "top_sources": sources[:top_k],
                         })
                         for k in (1, 5, 10):
@@ -118,23 +183,32 @@ def run_benchmark(gold: dict, encoder: Any, *, repeats: int = 3, top_k: int = 10
                     "cases": values["cases"],
                 }
             return {
-                "schema_version": 1,
+                "schema_version": 2,
                 "dataset_description": gold.get("description", ""),
                 "document_count": len(gold["documents"]),
                 "query_count": len(gold["queries"]),
                 "repeats": repeats,
+                "warmup_passes": warmup_passes,
                 "indexed_chunks": indexed_chunks,
                 "index_build_ms": index_build_ms,
+                "first_query_after_index_ms": {
+                    "lexical": round(first_lexical_ms, 3),
+                    "embedding": round(first_embedding_ms, 3),
+                    "hybrid_end_to_end": round(first_hybrid_ms, 3),
+                },
+                "steady_state_latency_scope": "warm-up excluded; query encoding included",
                 "rss_mb_after_index": rss_mb_after_index,
                 "rss_mb_after_queries": _rss_mb(),
+                "environment": _environment(encoder),
                 "modes": summary,
                 "limitations": [
                     "Small curated Gold set; not representative of production distribution.",
                     "Embedding-only timing includes query encoding and a bounded-memory SQLite vector scan.",
                     "Hybrid timing includes lexical retrieval, semantic retrieval, and rank fusion; it is not fusion-only.",
-                    "Model load time must be measured by the CLI wrapper and is reported separately.",
+                    "First-query timings are measured after model load and index build; model load is reported separately by the CLI.",
                     "Recall measures source retrieval, not factual answer correctness.",
-                    "Semantic constraint Gold evaluation remains a separate mandatory quality gate."
+                    "Semantic constraint Gold evaluation remains a separate mandatory quality gate.",
+                    "GitHub CI does not download or execute the real model; use locally supplied pinned model files for real-model evaluation.",
                 ],
             }
         finally:
@@ -146,16 +220,24 @@ def main() -> None:
     parser.add_argument("--gold", default="benchmarks/embedding_retrieval_gold.json")
     parser.add_argument("--model-dir", default="models/embedding/multilingual-e5-small")
     parser.add_argument("--threads", type=int, default=2)
-    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--warmup-passes", type=int, default=1)
     parser.add_argument("--top-k", type=int, default=10)
     parser.add_argument("--output", default="embedding-retrieval-benchmark.json")
     args = parser.parse_args()
+    if args.threads < 1:
+        parser.error("--threads must be >= 1")
+    if args.warmup_passes < 0:
+        parser.error("--warmup-passes must be >= 0")
 
     gold = json.loads(Path(args.gold).read_text(encoding="utf-8"))
     load_started = time.perf_counter()
     encoder = E5SmallOnnxEncoder(Path(args.model_dir), threads=args.threads)
     model_load_ms = round((time.perf_counter() - load_started) * 1000, 3)
-    result = run_benchmark(gold, encoder, repeats=args.repeats, top_k=args.top_k)
+    result = run_benchmark(
+        gold, encoder, repeats=args.repeats, top_k=args.top_k,
+        warmup_passes=args.warmup_passes,
+    )
     result["model"] = "multilingual-e5-small"
     result["threads"] = args.threads
     result["model_load_ms"] = model_load_ms
