@@ -1,0 +1,34 @@
+# 埋め込み検索ベンチマーク
+
+## 目的
+
+既存の語彙検索を基準として、次の3方式を同じ文書集合・質問集合で比較する。
+
+1. **lexical**: FTS5/BM25・日本語bigram・既存のクエリ拡張
+2. **embedding**: ONNX埋め込みのコサイン類似度順位
+3. **hybrid**: lexicalとembeddingのReciprocal Rank Fusion
+
+## 実行
+
+モデルファイルと依存パッケージは事前にオフラインで配置する。実行時ダウンロードは行わない。
+
+```powershell
+python -m pip install -r requirements-embedding.txt
+python benchmarks/benchmark_embedding_retrieval.py --model-dir models/embedding/multilingual-e5-small --threads 2 --repeats 5
+```
+
+JSON結果にはRecall@1/5/10、MRR、P50/P95、索引構築時間、RSSを記録する。モデルロード時間はインデックス構築時間と分離する。Windowsではpsutilが導入されている場合にRSSを記録する。
+
+## 採用判定
+
+- Recall@5とMRRがlexical基準より改善すること。
+- Recall改善が特定の1質問だけに偏らず、複数の言い換えケースで再現すること。
+- P95とRSSがi5-10310U / RAM 8GBの実機予算内であること。
+- `benchmarks/evaluate_semantic_gold.py` の false_accept / false_reject を増やさないこと。
+- 否定、禁止、条件対象、数量・単位、期限の属性検証を検索スコアで代替しないこと。
+
+このGoldセットは初期の回帰用スモークセットであり、実データの分布を代表するものではない。実モデルの導入判断には、利用者文書から匿名化・抽象化した評価質問と正解出典を追加する。
+
+## 現段階の制約
+
+CIはFakeEncoderでベンチマーク実行経路と指標計算を検証する。実際のE5 ONNXモデルの精度・速度・メモリは測定しない。モデルファイルの配布元、ライセンス、ONNX入出力仕様、Windows CPU実行互換性を確認した後に実機評価する。
