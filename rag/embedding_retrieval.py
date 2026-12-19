@@ -216,8 +216,15 @@ class EmbeddingIndex:
             self.db.execute("RELEASE SAVEPOINT embedding_sync")
             raise
 
-    def search(self, query: str, limit: int = 20) -> list[dict]:
-        """Stream normalized vectors in bounded batches and retain only top-k candidates.
+    def search(
+        self, query: str, limit: int = 20, *,
+        candidate_ids: Sequence[int] | None = None,
+    ) -> list[dict]:
+        """Search all vectors or a bounded, explicit candidate set.
+
+        candidate_ids is an opt-in lexical/coarse candidate filter. It is intended
+        for recall/latency experiments; callers must measure candidate recall before
+        enabling it in a production retrieval path. The default remains exhaustive.
 
         Stored vectors are L2-normalized by _write_embedding_batch. Search therefore
         validates blob shape and finiteness, but does not recompute every stored norm.
@@ -244,12 +251,24 @@ class EmbeddingIndex:
             except ImportError:
                 np = None
 
-        cursor = self.db.execute("""
+        sql = """
             SELECT c.id,c.content,d.title,d.path,e.dimensions,e.vector
             FROM chunk_embeddings e
             JOIN chunks c ON c.id=e.chunk_id
             JOIN documents d ON d.id=c.document_id
-        """)
+        """
+        params: tuple[int, ...] = ()
+        if candidate_ids is not None:
+            # Stay below SQLite's conservative 999-variable limit and bound the
+            # per-request candidate memory. Deduplication preserves stable lookup.
+            candidates = list(dict.fromkeys(int(value) for value in candidate_ids))
+            if len(candidates) > 900:
+                raise ValueError("candidate_ids is limited to 900 entries")
+            if not candidates:
+                return []
+            sql += " WHERE e.chunk_id IN (" + ",".join("?" for _ in candidates) + ")"
+            params = tuple(candidates)
+        cursor = self.db.execute(sql, params)
         best: list[tuple[float, int, dict]] = []
         fetch_size = 256
         while True:
