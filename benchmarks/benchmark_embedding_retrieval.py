@@ -168,6 +168,52 @@ def run_benchmark(
                             modes[mode]["recall"][k].append(metrics[f"recall@{k}"])
                         modes[mode]["mrr"].append(metrics["reciprocal_rank"])
 
+            candidate_diagnostics = {
+                str(candidate_size): {
+                    "latencies_ms": [],
+                    "semantic_topk_overlap": [],
+                    "gold_recall": [],
+                }
+                for candidate_size in (10, 25, 50, 100, 250, 500)
+            }
+            for query_case in gold["queries"]:
+                query = query_case["query"]
+                relevant = set(query_case["relevant_sources"])
+                exhaustive = index.search(query, max(top_k * 4, 20))
+                exhaustive_ids = {row["id"] for row in exhaustive}
+                for candidate_size, metrics in candidate_diagnostics.items():
+                    lexical_candidates, _ = search_with_diagnostics(
+                        store, query, int(candidate_size)
+                    )
+                    candidate_ids = [row["id"] for row in lexical_candidates]
+                    started = time.perf_counter()
+                    restricted = index.search(
+                        query, max(top_k * 4, 20), candidate_ids=candidate_ids
+                    )
+                    metrics["latencies_ms"].append((time.perf_counter() - started) * 1000)
+                    restricted_ids = {row["id"] for row in restricted}
+                    metrics["semantic_topk_overlap"].append(
+                        len(exhaustive_ids & restricted_ids) / max(len(exhaustive_ids), 1)
+                    )
+                    metrics["gold_recall"].append(
+                        _rank_metrics([row["source"] for row in restricted], relevant)["recall@10"]
+                    )
+
+            candidate_summary = {
+                size: {
+                    "query_count": len(values["latencies_ms"]),
+                    "semantic_topk_overlap_mean": round(
+                        statistics.mean(values["semantic_topk_overlap"]), 4
+                    ),
+                    "semantic_topk_overlap_min": round(
+                        min(values["semantic_topk_overlap"]), 4
+                    ),
+                    "gold_recall@10": round(statistics.mean(values["gold_recall"]), 4),
+                    "latency_p50_ms": _percentile(values["latencies_ms"], 0.50),
+                    "latency_p95_ms": _percentile(values["latencies_ms"], 0.95),
+                }
+                for size, values in candidate_diagnostics.items()
+            }
             summary = {}
             for mode, values in modes.items():
                 latencies = values["latencies_ms"]
@@ -200,6 +246,7 @@ def run_benchmark(
                 "rss_mb_after_index": rss_mb_after_index,
                 "rss_mb_after_queries": _rss_mb(),
                 "environment": _environment(encoder),
+                "candidate_prefilter_diagnostics": candidate_summary,
                 "modes": summary,
                 "limitations": [
                     "Small curated Gold set; not representative of production distribution.",
