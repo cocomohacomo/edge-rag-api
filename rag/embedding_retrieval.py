@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 """Optional local ONNX embedding index. Lexical retrieval remains authoritative/fallback."""
+import hashlib
 import math
 import sqlite3
 import struct
@@ -77,10 +78,18 @@ class EmbeddingIndex:
         self.db.execute("""
             CREATE TABLE IF NOT EXISTS chunk_embeddings(
               chunk_id INTEGER PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
-              dimensions INTEGER NOT NULL, vector BLOB NOT NULL
+              dimensions INTEGER NOT NULL, vector BLOB NOT NULL,
+              content_hash TEXT NOT NULL DEFAULT ''
             )
         """)
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(chunk_embeddings)")}
+        if "content_hash" not in columns:
+            self.db.execute("ALTER TABLE chunk_embeddings ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''")
         self.db.commit()
+
+    @staticmethod
+    def _content_hash(content: str) -> str:
+        return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
     def rebuild(self) -> int:
         rows = self.db.execute("SELECT id, content FROM chunks ORDER BY id").fetchall()
@@ -92,27 +101,32 @@ class EmbeddingIndex:
             for row, vector in zip(batch, vectors):
                 packed = struct.pack(f"<{len(vector)}f", *vector)
                 self.db.execute(
-                    "INSERT OR REPLACE INTO chunk_embeddings(chunk_id, dimensions, vector) VALUES(?,?,?)",
-                    (int(row["id"]), len(vector), packed),
+                    "INSERT OR REPLACE INTO chunk_embeddings(chunk_id, dimensions, vector, content_hash) VALUES(?,?,?,?)",
+                    (int(row["id"]), len(vector), packed, self._content_hash(row["content"])),
                 )
                 count += 1
         self.db.commit()
         return count
 
     def sync_missing(self) -> int:
-        rows = self.db.execute("""
-            SELECT c.id, c.content FROM chunks c
+        rows = []
+        for row in self.db.execute("""
+            SELECT c.id, c.content, e.content_hash
+            FROM chunks c
             LEFT JOIN chunk_embeddings e ON e.chunk_id=c.id
-            WHERE e.chunk_id IS NULL ORDER BY c.id
-        """).fetchall()
+            ORDER BY c.id
+        """).fetchall():
+            if row["content_hash"] != self._content_hash(row["content"]):
+                rows.append(row)
         count = 0
         for start in range(0, len(rows), self.batch_size):
             batch = rows[start:start + self.batch_size]
             vectors = self.encoder.encode([row["content"] for row in batch], query=False)
             for row, vector in zip(batch, vectors):
                 self.db.execute(
-                    "INSERT OR REPLACE INTO chunk_embeddings(chunk_id, dimensions, vector) VALUES(?,?,?)",
-                    (int(row["id"]), len(vector), struct.pack(f"<{len(vector)}f", *vector)),
+                    "INSERT OR REPLACE INTO chunk_embeddings(chunk_id, dimensions, vector, content_hash) VALUES(?,?,?,?)",
+                    (int(row["id"]), len(vector), struct.pack(f"<{len(vector)}f", *vector),
+                     self._content_hash(row["content"])),
                 )
                 count += 1
         self.db.commit()
