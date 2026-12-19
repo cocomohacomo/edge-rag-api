@@ -58,6 +58,10 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
         self.assertIn("query_id", one["cases"][0])
         self.assertIn("semantic_topk_overlap", one["cases"][0])
         self.assertIn("hybrid_gold", one["cases"][0])
+        self.assertIn("challenge_type", one["cases"][0])
+        self.assertIn("challenge_breakdown", one)
+        self.assertEqual(one["challenge_breakdown"]["vocabulary_mismatch"]["query_count"], 5)
+        self.assertEqual(one["challenge_breakdown"]["hard_negative"]["query_count"], 2)
 
     def test_zero_warmup_is_supported(self):
         result = run_benchmark(
