@@ -1,0 +1,6 @@
+# Optional CPU-only embedding retrieval dependencies.
+# Install only when enabling retrieval.embedding.enabled.
+numpy>=1.26,<3
+onnxruntime>=1.17,<2
+tokenizers>=0.15,<1
+psutil>=5.9,<8
