@@ -75,3 +75,10 @@ The real-model benchmark tests candidate caps of 1, 2, 5, 10, 25, 50 and 100. Fo
 
 
 Per-query candidate diagnostics are retained in the JSON report (query ID/text, candidate count, lexical Gold coverage, semantic top-k overlap, semantic/hybrid Gold metrics, and embedding/end-to-end latency). Aggregate averages must not hide a vocabulary-mismatch failure on an individual query.
+
+
+## Challenge-labeled Gold evaluation
+
+The curated Gold set now labels each query as paraphrase, vocabulary mismatch, negation, condition, quantity, deadline, or hard negative. The benchmark reports per-query diagnostics and per-challenge aggregates for lexical candidate coverage, semantic/hybrid Recall@5, and overlap with exhaustive semantic top-k. This makes aggregate recall less likely to hide a failure isolated to a vocabulary-mismatch or constraint-heavy query.
+
+The added cases are still manually authored smoke/regression probes over a tiny document set. They do not establish production recall, and the hard-negative labels identify distractor-oriented probes rather than a statistically calibrated negative set. Candidate prefiltering remains opt-in and exhaustive search remains the default.
