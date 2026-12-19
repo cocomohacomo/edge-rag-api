@@ -82,3 +82,10 @@ Per-query candidate diagnostics are retained in the JSON report (query ID/text, 
 The curated Gold set now labels each query as paraphrase, vocabulary mismatch, negation, condition, quantity, deadline, or hard negative. The benchmark reports per-query diagnostics and per-challenge aggregates for lexical candidate coverage, semantic/hybrid Recall@5, and overlap with exhaustive semantic top-k. This makes aggregate recall less likely to hide a failure isolated to a vocabulary-mismatch or constraint-heavy query.
 
 The added cases are still manually authored smoke/regression probes over a tiny document set. They do not establish production recall, and the hard-negative labels identify distractor-oriented probes rather than a statistically calibrated negative set. Candidate prefiltering remains opt-in and exhaustive search remains the default.
+
+
+## Unanswerable hard-negative probes
+
+The Gold set includes explicit `expected_no_answer` cases with an empty `relevant_sources` list. These probes represent unsupported premises or missing facts, such as a meeting reservation deadline absent from the corpus. Reports expose `no_answer_retrieval_false_positive_rate` for lexical, embedding, hybrid, and candidate-prefilter paths, including challenge-group and per-query results.
+
+This metric is deliberately named as retrieval exposure: it records whether any source was returned for a no-answer probe. It is not an answer-generation abstention metric, and a returned distractor does not by itself prove that the final answerer will hallucinate. The separate answerability/independent-checker gate remains responsible for refusing unsupported claims. Hard-negative probes must not be counted as ordinary relevant-source recall cases.
