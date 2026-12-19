@@ -36,6 +36,23 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
             self.assertGreaterEqual(result["modes"][mode]["latency_p50_ms"], 0)
             self.assertEqual(result["modes"][mode]["query_count"], 4)
 
+    def test_candidate_diagnostics_report_end_to_end_latency_and_recall(self):
+        result = run_benchmark(
+            self.gold, TinyEncoder(), repeats=1, top_k=2, warmup_passes=0
+        )
+        diagnostics = result["candidate_prefilter_diagnostics"]
+        self.assertEqual(set(diagnostics), {"1", "2", "5", "10", "25", "50", "100"})
+        one = diagnostics["1"]
+        self.assertEqual(one["query_count"], 2)
+        self.assertIn("end_to_end_latency_p95_ms", one)
+        self.assertIn("embedding_latency_p95_ms", one)
+        self.assertIn("semantic_gold_recall@5", one)
+        self.assertIn("hybrid_gold_mrr", one)
+        self.assertLessEqual(one["candidate_count_max"], 1)
+        self.assertEqual(one["candidate_filter_effective_query_count"], 2)
+        # The tiny fixture has only two chunks, so larger caps cannot prune.
+        self.assertEqual(diagnostics["10"]["candidate_filter_effective_query_count"], 0)
+
     def test_zero_warmup_is_supported(self):
         result = run_benchmark(
             self.gold, TinyEncoder(), repeats=1, top_k=2, warmup_passes=0
