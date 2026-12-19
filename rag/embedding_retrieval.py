@@ -158,6 +158,13 @@ def fuse_hybrid_results(lexical: list[dict], semantic: list[dict], limit: int = 
             scores[key] = scores.get(key, 0.0) + 1.0 / (rrf_k + rank)
             if channel == "semantic":
                 item["embedding_score"] = row.get("embedding_score")
+                # Retrieval gate still requires lexical overlap, but semantic-only
+                # candidates need a calibrated score field to enter that gate.
+                # Map cosine [-1, 1] to [0, 1]; this is a gate input, not a fact score.
+                if "score" not in item:
+                    cosine = max(-1.0, min(1.0, float(row.get("embedding_score", -1.0))))
+                    item["score"] = (cosine + 1.0) / 2.0
+                    item["score_basis"] = "embedding_cosine_mapped"
     ordered = sorted(merged.items(), key=lambda pair: scores[pair[0]], reverse=True)
     result = []
     for key, item in ordered[:max(1, int(limit))]:
