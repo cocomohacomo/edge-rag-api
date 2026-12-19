@@ -99,3 +99,8 @@ Use a real-model threshold sweep to compare answerable-query Recall@k against th
 
 
 The Gold benchmark now includes a cosine-threshold sweep at 0.2 through 0.8 in 0.1 increments. It reports answerable Gold Recall@5/10 and MRR alongside unanswerable retrieval exposure, result counts, and per-query cases. This sweep filters the exhaustive top-20-or-greater ranking already collected for each query, so it avoids repeated model inference and compares thresholds against identical scores. It is a calibration diagnostic, not a full-corpus thresholded recall measurement; thresholds must be re-evaluated on a larger representative real-model corpus before use.
+
+
+## Expanded Japanese Gold corpus
+
+The curated regression corpus contains 17 policy/specification documents and 46 Japanese queries. It adds access control, backup/restore, retention, import limits, review workflow, maintenance windows, privacy handling, and export constraints. Challenge labels cover paraphrase, vocabulary mismatch, negation, condition, quantity, deadline, and hard negatives; explicit unanswerable probes are kept separate with `expected_no_answer`. `tests/test_embedding_gold.py` validates source references, unique IDs, challenge coverage, and the minimum corpus size. The corpus is intentionally synthetic and hand-authored: it broadens regression coverage but does not replace an anonymized representative production corpus or a real multilingual-E5 evaluation.

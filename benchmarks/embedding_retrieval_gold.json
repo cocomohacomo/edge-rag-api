@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Curated Japanese retrieval regression set with paraphrase, vocabulary-mismatch, negation, condition, quantity, deadline and hard-negative challenge labels. Still a small smoke set, not a production-quality benchmark. Includes explicit unanswerable hard-negative probes; these measure retrieval exposure, not answer generation abstention.",
+  "description": "Expanded Japanese retrieval regression corpus with paraphrase, vocabulary-mismatch, negation, condition, quantity, deadline and hard-negative challenges. Synthetic policy/specification documents support repeatable retrieval evaluation; this remains a curated benchmark, not a representative production corpus. Unanswerable probes measure retrieval exposure, not answer-generation abstention.",
   "documents": [
     {
       "source": "offline_policy.md",
@@ -37,6 +37,38 @@
     {
       "source": "distractor.md",
       "text": "会議の担当者は佐藤で、次回の打ち合わせ場所は市役所の会議室とする。"
+    },
+    {
+      "source": "access_policy.md",
+      "text": "管理画面へのアクセスは登録済み利用者に限定し、利用者ごとに個別アカウントを発行する。"
+    },
+    {
+      "source": "backup_policy.md",
+      "text": "バックアップは毎日1回実施し、直近30日分を保存する。復元試験は四半期ごとに行う。"
+    },
+    {
+      "source": "retention_policy.md",
+      "text": "操作ログの保存期間は90日間とし、期間を過ぎたログは定期処理で削除する。"
+    },
+    {
+      "source": "import_spec.md",
+      "text": "一度に取り込めるファイルは最大50件までとする。対応形式はPDFとTXTで、ZIP形式は対象外とする。"
+    },
+    {
+      "source": "review_policy.md",
+      "text": "申請内容の確認は担当部署が行い、承認前に申請者へ内容の修正を依頼できる。"
+    },
+    {
+      "source": "maintenance_policy.md",
+      "text": "定期メンテナンスは毎月第2日曜日に実施する。作業中は管理画面を利用できない。"
+    },
+    {
+      "source": "privacy_policy.md",
+      "text": "個人情報を含む文書はアクセス権限を設定した領域に保存し、公開共有リンクを発行しない。"
+    },
+    {
+      "source": "export_spec.md",
+      "text": "検索結果はCSV形式で出力できる。出力対象は最大10,000件で、画像ファイルの一括出力には対応しない。"
     }
   ],
   "queries": [
@@ -209,6 +241,193 @@
     {
       "id": "q22",
       "query": "外部GPUを使う会議の開催場所はどこですか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q23",
+      "query": "管理用ページは誰でも開けますか",
+      "relevant_sources": [
+        "access_policy.md"
+      ],
+      "challenge_type": "negation"
+    },
+    {
+      "id": "q24",
+      "query": "利用者アカウントは共用せず個別に持たせますか",
+      "relevant_sources": [
+        "access_policy.md"
+      ],
+      "challenge_type": "vocabulary_mismatch"
+    },
+    {
+      "id": "q25",
+      "query": "バックアップの取得頻度と保管日数を教えてください",
+      "relevant_sources": [
+        "backup_policy.md"
+      ],
+      "challenge_type": "quantity"
+    },
+    {
+      "id": "q26",
+      "query": "データを戻せるか確認する作業はいつ行いますか",
+      "relevant_sources": [
+        "backup_policy.md"
+      ],
+      "challenge_type": "vocabulary_mismatch"
+    },
+    {
+      "id": "q27",
+      "query": "操作履歴は何日間残りますか",
+      "relevant_sources": [
+        "retention_policy.md"
+      ],
+      "challenge_type": "quantity"
+    },
+    {
+      "id": "q28",
+      "query": "保存期限を過ぎた操作記録はどうなりますか",
+      "relevant_sources": [
+        "retention_policy.md"
+      ],
+      "challenge_type": "condition"
+    },
+    {
+      "id": "q29",
+      "query": "一括登録できるファイル数の上限はいくつですか",
+      "relevant_sources": [
+        "import_spec.md"
+      ],
+      "challenge_type": "quantity"
+    },
+    {
+      "id": "q30",
+      "query": "圧縮ファイルも取り込めますか",
+      "relevant_sources": [
+        "import_spec.md"
+      ],
+      "challenge_type": "negation"
+    },
+    {
+      "id": "q31",
+      "query": "申請内容に不備があった場合、承認前に修正を求められますか",
+      "relevant_sources": [
+        "review_policy.md"
+      ],
+      "challenge_type": "condition"
+    },
+    {
+      "id": "q32",
+      "query": "申請を最終決定する前の確認はどの部署が担当しますか",
+      "relevant_sources": [
+        "review_policy.md"
+      ],
+      "challenge_type": "vocabulary_mismatch"
+    },
+    {
+      "id": "q33",
+      "query": "保守作業は毎月いつ実施されますか",
+      "relevant_sources": [
+        "maintenance_policy.md"
+      ],
+      "challenge_type": "deadline"
+    },
+    {
+      "id": "q34",
+      "query": "定期点検中も管理ページを使えますか",
+      "relevant_sources": [
+        "maintenance_policy.md"
+      ],
+      "challenge_type": "negation"
+    },
+    {
+      "id": "q35",
+      "query": "個人データを含むファイルを公開URLで共有してよいですか",
+      "relevant_sources": [
+        "privacy_policy.md"
+      ],
+      "challenge_type": "negation"
+    },
+    {
+      "id": "q36",
+      "query": "機微な書類はどのような場所に保管しますか",
+      "relevant_sources": [
+        "privacy_policy.md"
+      ],
+      "challenge_type": "vocabulary_mismatch"
+    },
+    {
+      "id": "q37",
+      "query": "検索で見つかった情報は表計算ソフト向けに書き出せますか",
+      "relevant_sources": [
+        "export_spec.md"
+      ],
+      "challenge_type": "paraphrase"
+    },
+    {
+      "id": "q38",
+      "query": "検索結果を一度に何件までファイル出力できますか",
+      "relevant_sources": [
+        "export_spec.md"
+      ],
+      "challenge_type": "quantity"
+    },
+    {
+      "id": "q39",
+      "query": "バックアップを毎週取得する決まりですか",
+      "relevant_sources": [
+        "backup_policy.md"
+      ],
+      "challenge_type": "hard_negative"
+    },
+    {
+      "id": "q40",
+      "query": "ログの保存期間は1年間ですか",
+      "relevant_sources": [
+        "retention_policy.md"
+      ],
+      "challenge_type": "hard_negative"
+    },
+    {
+      "id": "q41",
+      "query": "ZIPファイルを100件まとめて登録できますか",
+      "relevant_sources": [
+        "import_spec.md"
+      ],
+      "challenge_type": "hard_negative"
+    },
+    {
+      "id": "q42",
+      "query": "承認後の申請を取り消せる期限はいつですか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q43",
+      "query": "バックアップデータをクラウドへ自動転送しますか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q44",
+      "query": "管理画面の二要素認証は必須ですか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q45",
+      "query": "CSVの文字コードをShift-JISに固定できますか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q46",
+      "query": "保守作業の開始時刻と終了時刻は何時ですか",
       "relevant_sources": [],
       "challenge_type": "hard_negative",
       "expected_no_answer": true
