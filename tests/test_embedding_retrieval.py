@@ -46,6 +46,28 @@ class EmbeddingRetrievalTests(unittest.TestCase):
         self.index.sync_missing()
         self.assertEqual(self.index.sync_missing(), 0)
 
+
+    def test_sync_reindexes_changed_chunk_content(self):
+        self.index.sync_missing()
+        chunk_id = self.store.db.execute(
+            "SELECT id FROM chunks ORDER BY id LIMIT 1"
+        ).fetchone()[0]
+        self.store.db.execute(
+            "UPDATE chunks SET content=? WHERE id=?",
+            ("申請期限は12月31日までです。", chunk_id),
+        )
+        self.store.db.commit()
+        self.assertEqual(self.index.sync_missing(), 1)
+        self.assertEqual(self.index.sync_missing(), 0)
+        stored_hash = self.store.db.execute(
+            "SELECT content_hash FROM chunk_embeddings WHERE chunk_id=?",
+            (chunk_id,),
+        ).fetchone()[0]
+        self.assertEqual(
+            stored_hash,
+            self.index._content_hash("申請期限は12月31日までです。"),
+        )
+
     def test_rebuild_replaces_index(self):
         self.index.sync_missing()
         self.assertEqual(self.index.rebuild(), 2)
