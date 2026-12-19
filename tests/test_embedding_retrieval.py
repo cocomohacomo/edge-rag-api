@@ -102,6 +102,25 @@ class EmbeddingRetrievalTests(unittest.TestCase):
         )
         self.assertEqual(self.index.search("未知の質問", 0), [])
 
+    def test_candidate_restricted_search_matches_exhaustive_with_full_candidate_set(self):
+        self.index.rebuild()
+        exhaustive = self.index.search("申請期限", 5)
+        candidate_ids = [row["id"] for row in exhaustive]
+        restricted = self.index.search("申請期限", 5, candidate_ids=candidate_ids)
+        self.assertEqual(
+            [row["id"] for row in exhaustive],
+            [row["id"] for row in restricted],
+        )
+
+    def test_candidate_restricted_search_is_empty_for_no_candidates(self):
+        self.index.rebuild()
+        self.assertEqual(self.index.search("申請期限", 5, candidate_ids=[]), [])
+
+    def test_candidate_restricted_search_rejects_oversized_candidate_set(self):
+        self.index.rebuild()
+        with self.assertRaisesRegex(ValueError, "limited to 900"):
+            self.index.search("申請期限", 5, candidate_ids=range(901))
+
     def test_search_skips_zero_vector_without_renormalizing(self):
         self.index.rebuild()
         chunk_id = self.store.db.execute(
