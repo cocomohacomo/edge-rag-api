@@ -1,0 +1,207 @@
+"""Synthetic scale simulation for the SQLite-backed embedding index.
+
+This deliberately uses a deterministic synthetic encoder, not a trained model.
+It validates algorithmic scaling, bounded batching, top-k behavior and retrieval
+plumbing on GitHub-hosted runners. Its timings are NOT model or target-PC benchmarks.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import resource
+import statistics
+import tempfile
+import time
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from rag.core import Store, japanese_terms
+from rag.embedding_retrieval import EmbeddingIndex, fuse_hybrid_results
+from rag.retrieval_v2 import search_with_diagnostics
+
+
+CATEGORIES = (
+    ("gpu", "GPU CPU推論"),
+    ("deadline", "申請期限 締切"),
+    ("meeting", "会議担当者"),
+    ("budget", "予算上限 金額"),
+    ("offline", "オフライン ローカル"),
+    ("security", "アクセス権限 セキュリティ"),
+)
+DIMENSIONS = 384
+
+
+class SyntheticEncoder:
+    """Category-coded 384D vectors; useful for plumbing, never semantic quality claims."""
+
+    def __init__(self):
+        self.max_batch = 0
+
+    @staticmethod
+    def _category(text: str) -> int:
+        for index, (_, marker) in enumerate(CATEGORIES):
+            if any(token in text for token in marker.split()):
+                return index
+        return len(CATEGORIES)
+
+    def encode(self, texts, *, query: bool = False):
+        self.max_batch = max(self.max_batch, len(texts))
+        vectors = []
+        for text in texts:
+            vector = [0.0] * DIMENSIONS
+            vector[self._category(text)] = 1.0
+            vectors.append(vector)
+        return vectors
+
+
+def _peak_rss_mb() -> float:
+    # Linux GitHub-hosted runners report ru_maxrss in KiB.
+    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 2)
+
+
+def _seed_corpus(store: Store, count: int, batch_size: int = 1000) -> None:
+    db = store.db
+    for start in range(0, count, batch_size):
+        documents = []
+        chunks = []
+        end = min(start + batch_size, count)
+        for index in range(start, end):
+            category_name, marker = CATEGORIES[index % len(CATEGORIES)]
+            title = f"{category_name}-{index:06d}.txt"
+            path = str((Path("/synthetic") / title).resolve())
+            text = f"{marker}。これは大規模検索シミュレーション用の文書です。管理番号{index:06d}。"
+            terms = " ".join(japanese_terms(text))
+            documents.append((path, title, f"synthetic-{index:06d}"))
+            chunks.append((index + 1, 0, text, terms))
+        db.executemany(
+            "INSERT INTO documents(path,title,sha256) VALUES(?,?,?)", documents
+        )
+        first_document_id = start + 1
+        db.executemany(
+            "INSERT INTO chunks(document_id,ordinal,content,terms) VALUES(?,?,?,?)",
+            [
+                (first_document_id + offset, ordinal, text, terms)
+                for offset, (ordinal, text, terms) in enumerate(chunks)
+            ],
+        )
+        db.commit()
+
+
+def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
+    with tempfile.TemporaryDirectory(prefix=f"edge-rag-scale-{count}-") as temp:
+        store = Store(Path(temp) / "scale.sqlite3")
+        try:
+            seed_started = time.perf_counter()
+            _seed_corpus(store, count)
+            seed_ms = round((time.perf_counter() - seed_started) * 1000, 2)
+
+            encoder = SyntheticEncoder()
+            index = EmbeddingIndex(store.db, encoder, batch_size=batch_size)
+            build_started = time.perf_counter()
+            indexed = index.rebuild()
+            build_ms = round((time.perf_counter() - build_started) * 1000, 2)
+
+            queries = [
+                {"query": marker, "expected": name}
+                for name, marker in CATEGORIES[:query_count]
+            ]
+            lexical_ms, semantic_ms, hybrid_ms = [], [], []
+            exact_top1 = {"lexical": 0, "embedding": 0, "hybrid": 0}
+            topk_checks = 0
+            for case in queries:
+                started = time.perf_counter()
+                lexical, _ = search_with_diagnostics(store, case["query"], 10)
+                lexical_ms.append((time.perf_counter() - started) * 1000)
+
+                started = time.perf_counter()
+                semantic = index.search(case["query"], 20)
+                semantic_ms.append((time.perf_counter() - started) * 1000)
+
+                started = time.perf_counter()
+                hybrid = fuse_hybrid_results(lexical, semantic, 10)
+                hybrid_ms.append((time.perf_counter() - started) * 1000)
+
+                for mode, rows in (("lexical", lexical), ("embedding", semantic), ("hybrid", hybrid)):
+                    if rows and rows[0]["source"].startswith(case["expected"] + "-"):
+                        exact_top1[mode] += 1
+                topk_checks += int(len(index.search(case["query"], 7)) <= 7)
+
+            def stats(values):
+                ordered = sorted(values)
+                p95_index = min(len(ordered) - 1, max(0, int((len(ordered) - 1) * 0.95 + 0.999)))
+                return {
+                    "p50_ms": round(statistics.median(ordered), 3),
+                    "p95_ms": round(ordered[p95_index], 3),
+                }
+
+            return {
+                "document_count": count,
+                "chunk_count": indexed,
+                "seed_sqlite_ms": seed_ms,
+                "embedding_index_build_ms": build_ms,
+                "index_build_chunks_per_second": round(indexed / max(build_ms / 1000, 1e-9), 1),
+                "encoder_max_batch_observed": encoder.max_batch,
+                "configured_batch_size": batch_size,
+                "peak_process_rss_mb": _peak_rss_mb(),
+                "queries": len(queries),
+                "top1_correct": exact_top1,
+                "top1_accuracy": {
+                    key: round(value / len(queries), 4) for key, value in exact_top1.items()
+                },
+                "topk_limit_checks_passed": topk_checks == len(queries),
+                "latency": {
+                    "lexical": stats(lexical_ms),
+                    "embedding_scan_and_encode": stats(semantic_ms),
+                    "hybrid_end_to_end": stats([
+                        lexical_ms[i] + semantic_ms[i] + hybrid_ms[i]
+                        for i in range(len(queries))
+                    ]),
+                    "rrf_fusion_only": stats(hybrid_ms),
+                },
+                "limitations": [
+                    "Synthetic category encoder is not a trained embedding model.",
+                    "Category-coded vectors do not measure Japanese semantic retrieval quality.",
+                    "GitHub-hosted runner timings are not representative of the target i5 laptop.",
+                    "Peak RSS is process high-water mark and can include earlier test phases.",
+                ],
+            }
+        finally:
+            store.close()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--sizes", nargs="+", type=int, default=[10000, 100000])
+    parser.add_argument("--queries", type=int, default=6)
+    parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--output", default="embedding-scale-simulation.json")
+    args = parser.parse_args()
+    if any(size <= 0 for size in args.sizes):
+        parser.error("all sizes must be positive")
+    if not 1 <= args.queries <= len(CATEGORIES):
+        parser.error(f"--queries must be between 1 and {len(CATEGORIES)}")
+
+    result = {
+        "schema_version": 1,
+        "simulation": "synthetic_sqlite_embedding_scale",
+        "runner": "GitHub-hosted Ubuntu",
+        "vector_dimensions": DIMENSIONS,
+        "sizes": [
+            _run_size(size, query_count=args.queries, batch_size=args.batch_size)
+            for size in args.sizes
+        ],
+        "overall_limitations": [
+            "This is an algorithmic/load simulation, not a real ONNX model benchmark.",
+            "Do not compare its latency directly with the target Windows/i5 device.",
+            "Real-model quality, pooling compatibility, and CPU thread scaling remain unverified.",
+        ],
+    }
+    output = Path(args.output)
+    output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
