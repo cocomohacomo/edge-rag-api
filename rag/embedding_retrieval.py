@@ -219,6 +219,7 @@ class EmbeddingIndex:
     def search(
         self, query: str, limit: int = 20, *,
         candidate_ids: Sequence[int] | None = None,
+        min_similarity: float | None = None,
     ) -> list[dict]:
         """Search all vectors or a bounded, explicit candidate set.
 
@@ -233,6 +234,10 @@ class EmbeddingIndex:
         """
         if limit <= 0:
             return []
+        if min_similarity is not None:
+            min_similarity = float(min_similarity)
+            if not math.isfinite(min_similarity) or not -1.0 <= min_similarity <= 1.0:
+                raise ValueError("min_similarity must be finite and between -1.0 and 1.0")
         candidates: tuple[int, ...] | None = None
         if candidate_ids is not None:
             # Validate and normalize before query inference. Empty candidate sets
@@ -311,6 +316,8 @@ class EmbeddingIndex:
                     if is_zero:
                         continue
                     score = float(raw_score)
+                    if min_similarity is not None and score < min_similarity:
+                        continue
                     chunk_id = int(row["id"])
                     item = {
                         "id": chunk_id, "text": row["content"], "source": row["title"],
@@ -329,6 +336,8 @@ class EmbeddingIndex:
                     if not any(vector):
                         continue
                     score = sum(a * b for a, b in zip(q, vector))
+                    if min_similarity is not None and score < min_similarity:
+                        continue
                     chunk_id = int(row["id"])
                     item = {
                         "id": chunk_id, "text": row["content"], "source": row["title"],
