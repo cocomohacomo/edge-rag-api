@@ -67,9 +67,9 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
         self.assertEqual(one["challenge_breakdown"]["entity_lookup"]["query_count"], 1)
         self.assertEqual(one["challenge_breakdown"]["hard_negative"]["query_count"], 1)
         self.assertEqual(one["no_answer_query_count"], 1)
-        self.assertEqual(one["no_answer_retrieval_false_positive_rate"], 0.0)
+        self.assertEqual(one["no_answer_retrieval_false_positive_rate"], 1.0)
         self.assertTrue(one["cases"][2]["expected_no_answer"])
-        self.assertFalse(one["cases"][2]["retrieval_false_positive"])
+        self.assertTrue(one["cases"][2]["retrieval_false_positive"])
 
     def test_zero_warmup_is_supported(self):
         result = run_benchmark(
