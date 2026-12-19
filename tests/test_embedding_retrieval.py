@@ -88,6 +88,28 @@ class EmbeddingRetrievalTests(unittest.TestCase):
         self.assertEqual(self.index.rebuild(), 2)
         self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM chunk_embeddings").fetchone()[0], 2)
 
+    def test_search_keeps_only_requested_top_k_and_stable_ties(self):
+        for index in range(12):
+            name = f"tie-{index:02d}.md"
+            self.store.add_document(Path(self.tmp.name) / name, "本文は同じ内容です。")
+        self.index.rebuild()
+        hits = self.index.search("未知の質問", 5)
+        self.assertEqual(len(hits), 5)
+        self.assertEqual(
+            [row["source"] for row in hits],
+            ["deadline.md", "meeting.md", "tie-00.md", "tie-01.md", "tie-02.md"],
+        )
+        self.assertEqual(self.index.search("未知の質問", 0), [])
+
+    def test_encoder_batch_cardinality_mismatch_fails_closed(self):
+        class ShortEncoder:
+            def encode(self, texts, *, query=False):
+                return []
+
+        broken = EmbeddingIndex(self.store.db, ShortEncoder())
+        with self.assertRaisesRegex(RuntimeError, "returned 0 vectors"):
+            broken.sync_missing()
+
     def test_hybrid_fusion_keeps_both_channels(self):
         lexical = [{"path": "a.md", "source": "a.md", "text": "same", "score": 0.7}]
         semantic = [{"path": "b.md", "source": "b.md", "text": "meaning", "embedding_score": 0.9}]
