@@ -65,6 +65,7 @@ def run_benchmark(gold: dict, encoder: Any, *, repeats: int = 3, top_k: int = 10
             build_started = time.perf_counter()
             indexed_chunks = index.rebuild()
             index_build_ms = round((time.perf_counter() - build_started) * 1000, 3)
+            rss_mb_after_index = _rss_mb()
 
             modes: dict[str, dict] = {
                 name: {"latencies_ms": [], "cases": [], "recall": {k: [] for k in (1, 5, 10)},
@@ -75,6 +76,7 @@ def run_benchmark(gold: dict, encoder: Any, *, repeats: int = 3, top_k: int = 10
                 query = query_case["query"]
                 relevant = set(query_case["relevant_sources"])
                 for _ in range(repeats):
+                    hybrid_started = time.perf_counter()
                     started = time.perf_counter()
                     lexical, _ = search_with_diagnostics(store, query, max(top_k, 10))
                     modes["lexical"]["latencies_ms"].append((time.perf_counter() - started) * 1000)
@@ -83,9 +85,8 @@ def run_benchmark(gold: dict, encoder: Any, *, repeats: int = 3, top_k: int = 10
                     semantic = index.search(query, max(top_k * 4, 20))
                     modes["embedding"]["latencies_ms"].append((time.perf_counter() - started) * 1000)
 
-                    started = time.perf_counter()
                     hybrid = fuse_hybrid_results(lexical, semantic, max(top_k, 10))
-                    modes["hybrid"]["latencies_ms"].append((time.perf_counter() - started) * 1000)
+                    modes["hybrid"]["latencies_ms"].append((time.perf_counter() - hybrid_started) * 1000)
 
                     ranked = {
                         "lexical": [row["source"] for row in lexical],
@@ -124,11 +125,13 @@ def run_benchmark(gold: dict, encoder: Any, *, repeats: int = 3, top_k: int = 10
                 "repeats": repeats,
                 "indexed_chunks": indexed_chunks,
                 "index_build_ms": index_build_ms,
-                "rss_mb_after_index": _rss_mb(),
+                "rss_mb_after_index": rss_mb_after_index,
+                "rss_mb_after_queries": _rss_mb(),
                 "modes": summary,
                 "limitations": [
                     "Small curated Gold set; not representative of production distribution.",
-                    "Embedding-only and hybrid timings include query encoding and in-memory vector scan.",
+                    "Embedding-only timing includes query encoding and a bounded-memory SQLite vector scan.",
+                    "Hybrid timing includes lexical retrieval, semantic retrieval, and rank fusion; it is not fusion-only.",
                     "Model load time must be measured by the CLI wrapper and is reported separately.",
                     "Recall measures source retrieval, not factual answer correctness.",
                     "Semantic constraint Gold evaluation remains a separate mandatory quality gate."
