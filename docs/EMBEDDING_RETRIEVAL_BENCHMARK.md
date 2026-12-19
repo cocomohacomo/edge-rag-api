@@ -109,3 +109,10 @@ The curated regression corpus contains 17 policy/specification documents and 46 
 ## Answerable-only and challenge-stratified metrics
 
 The lexical, embedding-only, and hybrid mode summaries report both the legacy all-query metrics and answerable-only Recall@1/5/10 and MRR. The answerable query count is the number of unique answerable Gold queries; sample count reflects repeated measurements. Each mode also reports challenge-stratified answerable recall/MRR and a separate no-answer retrieval exposure rate. Challenge groups containing only unanswerable probes report null answerable metrics rather than a misleading zero. Use answerable-only metrics to compare retrieval quality, and inspect no-answer exposure separately; neither is a substitute for end-answer factuality/abstention evaluation.
+
+
+## Answerable-only candidate and threshold metrics
+
+Candidate-prefilter and cosine-threshold reports now expose answerable-only Gold Recall@5/10 and MRR separately from no-answer retrieval exposure. Candidate reports also include answerable-only lexical candidate coverage and answerable counts at each challenge level. Legacy all-query fields remain for compatibility, but they must not be used as the primary relevance score because explicitly unanswerable probes have no relevant source and would depress recall by construction. Challenge groups containing only no-answer probes report null answerable recall rather than zero.
+
+Use the answerable-only metrics to assess recall preservation, then inspect no-answer retrieval false-positive rate as an independent signal. A low false-positive rate does not establish correct answer abstention. The current 46-query synthetic Gold corpus is still too small and curated to set production acceptance thresholds or choose a candidate cap/score threshold. No prefilter or threshold is promoted to a default by this reporting change.
