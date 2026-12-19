@@ -133,6 +133,7 @@ def run_benchmark(
                     "cases": [],
                     "recall": {k: [] for k in (1, 5, 10)},
                     "mrr": [],
+                    "no_answer_false_positives": [],
                 }
                 for name in ("lexical", "embedding", "hybrid")
             }
@@ -159,6 +160,8 @@ def run_benchmark(
                     }
                     for mode, sources in ranked.items():
                         metrics = _rank_metrics(sources, relevant)
+                        if query_case.get("expected_no_answer", False):
+                            modes[mode]["no_answer_false_positives"].append(int(bool(sources)))
                         modes[mode]["cases"].append({
                             "query_id": query_case["id"],
                             "metrics": metrics,
@@ -180,6 +183,8 @@ def run_benchmark(
                     "candidate_counts": [],
                     "cases": [],
                     "challenge_groups": {},
+                    "no_answer_false_positives": [],
+                    "no_answer_query_count": 0,
                 }
                 for candidate_size in candidate_sizes
             }
@@ -224,14 +229,24 @@ def run_benchmark(
                     )
                     metrics["candidate_counts"].append(len(candidate_ids))
                     challenge_type = query_case.get("challenge_type", "unspecified")
+                    expected_no_answer = bool(query_case.get("expected_no_answer", False))
+                    false_positive = int(expected_no_answer and bool(restricted or hybrid))
+                    if expected_no_answer:
+                        metrics["no_answer_query_count"] += 1
+                        metrics["no_answer_false_positives"].append(false_positive)
                     group = metrics["challenge_groups"].setdefault(challenge_type, {
                         "query_count": 0,
                         "lexical_candidate_gold_coverage": [],
                         "semantic_gold_recall@5": [],
                         "hybrid_gold_recall@5": [],
                         "semantic_topk_overlap": [],
+                        "no_answer_false_positives": [],
+                        "no_answer_query_count": 0,
                     })
                     group["query_count"] += 1
+                    if expected_no_answer:
+                        group["no_answer_query_count"] += 1
+                        group["no_answer_false_positives"].append(false_positive)
                     group["lexical_candidate_gold_coverage"].append(
                         int(any(row["source"] in relevant for row in lexical_candidates))
                     )
@@ -246,6 +261,8 @@ def run_benchmark(
                     )
                     metrics["cases"].append({
                         "challenge_type": challenge_type,
+                        "expected_no_answer": expected_no_answer,
+                        "retrieval_false_positive": bool(false_positive),
                         "query_id": query_case.get("id"),
                         "query": query,
                         "candidate_count": len(candidate_ids),
@@ -309,6 +326,10 @@ def run_benchmark(
                     "hybrid_gold_mrr": round(
                         statistics.mean([m["reciprocal_rank"] for m in values["hybrid_gold_metrics"]]), 4
                     ),
+                    "no_answer_query_count": values["no_answer_query_count"],
+                    "no_answer_retrieval_false_positive_rate": round(
+                        statistics.mean(values["no_answer_false_positives"]), 4
+                    ) if values["no_answer_false_positives"] else None,
                     "embedding_latency_p50_ms": _percentile(
                         values["embedding_latencies_ms"], 0.50
                     ),
@@ -336,6 +357,10 @@ def run_benchmark(
                             "semantic_topk_overlap_mean": round(
                                 statistics.mean(group["semantic_topk_overlap"]), 4
                             ),
+                            "no_answer_query_count": group["no_answer_query_count"],
+                            "no_answer_retrieval_false_positive_rate": round(
+                                statistics.mean(group["no_answer_false_positives"]), 4
+                            ) if group["no_answer_false_positives"] else None,
                         }
                         for challenge, group in values["challenge_groups"].items()
                     },
@@ -353,6 +378,10 @@ def run_benchmark(
                     "recall@5": round(statistics.mean(values["recall"][5]), 4),
                     "recall@10": round(statistics.mean(values["recall"][10]), 4),
                     "mrr": round(statistics.mean(values["mrr"]), 4),
+                    "no_answer_query_count": len(values["no_answer_false_positives"]),
+                    "no_answer_retrieval_false_positive_rate": round(
+                        statistics.mean(values["no_answer_false_positives"]), 4
+                    ) if values["no_answer_false_positives"] else None,
                     "latency_p50_ms": _percentile(latencies, 0.50),
                     "latency_p95_ms": _percentile(latencies, 0.95),
                     "cases": values["cases"],
@@ -383,6 +412,7 @@ def run_benchmark(
                     "Hybrid timing includes lexical retrieval, semantic retrieval, and rank fusion; it is not fusion-only.",
                     "First-query timings are measured after model load and index build; model load is reported separately by the CLI.",
                     "Recall measures source retrieval, not factual answer correctness.",
+                    "No-answer false-positive rate measures whether retrieval exposes any source for explicitly unanswerable probes; it does not prove answer-generation abstention.",
                     "Semantic constraint Gold evaluation remains a separate mandatory quality gate.",
                     "GitHub CI does not download or execute the real model; use locally supplied pinned model files for real-model evaluation.",
                 ],
