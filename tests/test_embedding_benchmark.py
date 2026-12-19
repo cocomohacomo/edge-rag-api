@@ -84,6 +84,33 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
         self.assertTrue(one["cases"][2]["expected_no_answer"])
         self.assertTrue(one["cases"][2]["retrieval_false_positive"])
 
+
+    def test_expanded_gold_emits_answerable_and_challenge_strata(self):
+        import json
+        from pathlib import Path
+
+        gold_path = Path(__file__).resolve().parents[1] / "benchmarks" / "embedding_retrieval_gold.json"
+        gold = json.loads(gold_path.read_text(encoding="utf-8"))
+        result = run_benchmark(
+            gold, TinyEncoder(), repeats=1, top_k=5, warmup_passes=0
+        )
+        self.assertEqual(result["query_count"], 46)
+        for mode in ("lexical", "embedding", "hybrid"):
+            metrics = result["modes"][mode]
+            self.assertEqual(metrics["answerable_query_count"], 38)
+            self.assertEqual(metrics["answerable_sample_count"], 38)
+            self.assertEqual(metrics["no_answer_query_count"], 8)
+            self.assertEqual(set(metrics["challenge_breakdown"]), {
+                "paraphrase", "vocabulary_mismatch", "negation", "condition",
+                "quantity", "deadline", "entity_lookup", "hard_negative",
+            })
+            self.assertEqual(
+                metrics["challenge_breakdown"]["hard_negative"]["no_answer_query_count"], 8
+            )
+            self.assertIsNone(
+                metrics["challenge_breakdown"]["hard_negative"]["answerable_recall@5"]
+            )
+
     def test_zero_warmup_is_supported(self):
         result = run_benchmark(
             self.gold, TinyEncoder(), repeats=1, top_k=2, warmup_passes=0
