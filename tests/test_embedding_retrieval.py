@@ -58,6 +58,8 @@ class EmbeddingRetrievalTests(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["retrieval_channels"], ["lexical"])
         self.assertEqual(rows[1]["retrieval_channels"], ["semantic"])
+        self.assertGreater(rows[1]["score"], 0.0)
+        self.assertEqual(rows[1]["score_basis"], "embedding_cosine_mapped")
 
 
 if __name__ == "__main__":
