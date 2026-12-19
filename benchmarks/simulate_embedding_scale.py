@@ -111,7 +111,7 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
             lexical_ms, semantic_ms, python_semantic_ms, hybrid_ms, hybrid_end_to_end_ms = [], [], [], [], []
             exact_top1 = {"lexical": 0, "embedding": 0, "hybrid": 0}
             topk_checks = 0
-            candidate_sizes = (50, 100, 250, 500)
+            candidate_sizes = (10, 25, 50, 100)
             candidate_trials = {
                 size: {"latencies_ms": [], "semantic_top7_overlap": [], "candidate_counts": []}
                 for size in candidate_sizes
@@ -134,7 +134,7 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 exhaustive_ids = {row["id"] for row in semantic}
                 for candidate_size, trial in candidate_trials.items():
                     candidate_lexical, _ = search_with_diagnostics(
-                        store, case["query"], candidate_size
+                        store, case["query"], candidate_size, include_ids=True
                     )
                     candidate_ids = [row["id"] for row in candidate_lexical]
                     started = time.perf_counter()
