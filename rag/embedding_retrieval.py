@@ -176,28 +176,37 @@ class EmbeddingIndex:
             raise
 
     def sync_missing(self) -> int:
-        # Stream stale rows so index maintenance does not materialize the corpus in RAM.
-        self.db.execute("DELETE FROM chunk_embeddings WHERE chunk_id NOT IN (SELECT id FROM chunks)")
-        cursor = self.db.execute("""
-            SELECT c.id, c.content, e.content_hash
-            FROM chunks c
-            LEFT JOIN chunk_embeddings e ON e.chunk_id=c.id
-            ORDER BY c.id
-        """)
+        # Keyset pages close each read before writes to the joined embedding table.
+        # This avoids an active cursor observing rows changed by the same connection.
         count = 0
-        batch = []
-        while True:
-            rows = cursor.fetchmany(self.batch_size)
-            if not rows:
-                break
-            for row in rows:
-                if row["content_hash"] != self._content_hash(row["content"]):
-                    batch.append(row)
-            if batch:
-                count += self._write_embedding_batch(batch)
-                batch.clear()
-        self.db.commit()
-        return count
+        last_id = 0
+        self.db.execute("SAVEPOINT embedding_sync")
+        try:
+            self.db.execute("DELETE FROM chunk_embeddings WHERE chunk_id NOT IN (SELECT id FROM chunks)")
+            while True:
+                rows = self.db.execute("""
+                    SELECT c.id, c.content, e.content_hash
+                    FROM chunks c
+                    LEFT JOIN chunk_embeddings e ON e.chunk_id=c.id
+                    WHERE c.id > ?
+                    ORDER BY c.id
+                    LIMIT ?
+                """, (last_id, self.batch_size)).fetchall()
+                if not rows:
+                    break
+                last_id = int(rows[-1]["id"])
+                stale = [
+                    row for row in rows
+                    if row["content_hash"] != self._content_hash(row["content"])
+                ]
+                count += self._write_embedding_batch(stale)
+            self.db.execute("RELEASE SAVEPOINT embedding_sync")
+            self.db.commit()
+            return count
+        except Exception:
+            self.db.execute("ROLLBACK TO SAVEPOINT embedding_sync")
+            self.db.execute("RELEASE SAVEPOINT embedding_sync")
+            raise
 
     def search(self, query: str, limit: int = 20) -> list[dict]:
         """Stream vectors from SQLite and retain only top-k candidates in memory."""
