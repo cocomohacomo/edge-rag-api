@@ -134,6 +134,10 @@ def run_benchmark(
                     "recall": {k: [] for k in (1, 5, 10)},
                     "mrr": [],
                     "no_answer_false_positives": [],
+                    "answerable_recall": {k: [] for k in (1, 5, 10)},
+                    "answerable_mrr": [],
+                    "answerable_query_ids": set(),
+                    "challenge_groups": {},
                 }
                 for name in ("lexical", "embedding", "hybrid")
             }
@@ -160,8 +164,31 @@ def run_benchmark(
                     }
                     for mode, sources in ranked.items():
                         metrics = _rank_metrics(sources, relevant)
-                        if query_case.get("expected_no_answer", False):
+                        expected_no_answer = bool(query_case.get("expected_no_answer", False))
+                        if expected_no_answer:
                             modes[mode]["no_answer_false_positives"].append(int(bool(sources)))
+                        else:
+                            modes[mode]["answerable_query_ids"].add(query_case["id"])
+                            for k in (1, 5, 10):
+                                modes[mode]["answerable_recall"][k].append(metrics[f"recall@{k}"])
+                            modes[mode]["answerable_mrr"].append(metrics["reciprocal_rank"])
+                        challenge_type = query_case.get("challenge_type", "unspecified")
+                        group = modes[mode]["challenge_groups"].setdefault(challenge_type, {
+                            "query_ids": set(),
+                            "answerable_query_ids": set(),
+                            "answerable_recall@5": [],
+                            "answerable_recall@10": [],
+                            "answerable_mrr": [],
+                            "no_answer_false_positives": [],
+                        })
+                        group["query_ids"].add(query_case["id"])
+                        if expected_no_answer:
+                            group["no_answer_false_positives"].append(int(bool(sources)))
+                        else:
+                            group["answerable_query_ids"].add(query_case["id"])
+                            group["answerable_recall@5"].append(metrics["recall@5"])
+                            group["answerable_recall@10"].append(metrics["recall@10"])
+                            group["answerable_mrr"].append(metrics["reciprocal_rank"])
                         modes[mode]["cases"].append({
                             "query_id": query_case["id"],
                             "metrics": metrics,
@@ -434,6 +461,33 @@ def run_benchmark(
                     "recall@5": round(statistics.mean(values["recall"][5]), 4),
                     "recall@10": round(statistics.mean(values["recall"][10]), 4),
                     "mrr": round(statistics.mean(values["mrr"]), 4),
+                    "answerable_query_count": len(values["answerable_query_ids"]),
+                    "answerable_sample_count": len(values["answerable_mrr"]),
+                    "answerable_recall@1": round(statistics.mean(values["answerable_recall"][1]), 4)
+                        if values["answerable_recall"][1] else None,
+                    "answerable_recall@5": round(statistics.mean(values["answerable_recall"][5]), 4)
+                        if values["answerable_recall"][5] else None,
+                    "answerable_recall@10": round(statistics.mean(values["answerable_recall"][10]), 4)
+                        if values["answerable_recall"][10] else None,
+                    "answerable_mrr": round(statistics.mean(values["answerable_mrr"]), 4)
+                        if values["answerable_mrr"] else None,
+                    "challenge_breakdown": {
+                        challenge: {
+                            "query_count": len(group["query_ids"]),
+                            "answerable_query_count": len(group["answerable_query_ids"]),
+                            "answerable_recall@5": round(statistics.mean(group["answerable_recall@5"]), 4)
+                                if group["answerable_recall@5"] else None,
+                            "answerable_recall@10": round(statistics.mean(group["answerable_recall@10"]), 4)
+                                if group["answerable_recall@10"] else None,
+                            "answerable_mrr": round(statistics.mean(group["answerable_mrr"]), 4)
+                                if group["answerable_mrr"] else None,
+                            "no_answer_query_count": len(group["no_answer_false_positives"]),
+                            "no_answer_retrieval_false_positive_rate": round(
+                                statistics.mean(group["no_answer_false_positives"]), 4
+                            ) if group["no_answer_false_positives"] else None,
+                        }
+                        for challenge, group in values["challenge_groups"].items()
+                    },
                     "no_answer_query_count": len(values["no_answer_false_positives"]),
                     "no_answer_retrieval_false_positive_rate": round(
                         statistics.mean(values["no_answer_false_positives"]), 4
