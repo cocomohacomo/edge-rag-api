@@ -32,9 +32,12 @@ class E5SmallOnnxEncoder:
                 "Embedding retrieval requires local optional packages: numpy, onnxruntime, tokenizers."
             ) from exc
         self.np = np
+        if not 2 <= int(max_length) <= 512:
+            raise ValueError("max_length must be between 2 and the model limit (512)")
+        self.max_length = int(max_length)
         self.tokenizer = Tokenizer.from_file(str(tokenizer_path))
-        self.tokenizer.enable_truncation(max_length=max_length)
-        self.tokenizer.enable_padding(length=max_length)
+        self.tokenizer.enable_truncation(max_length=self.max_length)
+        self.tokenizer.enable_padding(length=self.max_length)
         options = ort.SessionOptions()
         options.intra_op_num_threads = max(1, int(threads))
         options.inter_op_num_threads = 1
@@ -42,8 +45,36 @@ class E5SmallOnnxEncoder:
         self.session = ort.InferenceSession(
             str(model_path), sess_options=options, providers=["CPUExecutionProvider"]
         )
-        self.input_names = {item.name for item in self.session.get_inputs()}
-        self.output_name = self.session.get_outputs()[0].name
+        inputs = self.session.get_inputs()
+        self.input_metadata = {
+            item.name: {"type": item.type, "shape": item.shape} for item in inputs
+        }
+        self.input_names = set(self.input_metadata)
+        required = {"input_ids", "attention_mask"}
+        if not required.issubset(self.input_names):
+            raise RuntimeError(
+                "Unsupported ONNX graph inputs; required input_ids and attention_mask, "
+                f"found {sorted(self.input_names)}"
+            )
+        outputs = self.session.get_outputs()
+        if not outputs:
+            raise RuntimeError("ONNX graph has no outputs")
+        self.output_name = outputs[0].name
+        self.output_metadata = {
+            "name": outputs[0].name, "type": outputs[0].type, "shape": outputs[0].shape
+        }
+        self.providers = self.session.get_providers()
+
+    def runtime_info(self) -> dict:
+        return {
+            "providers": list(self.providers),
+            "inputs": self.input_metadata,
+            "output": self.output_metadata,
+            "max_length": self.max_length,
+            "expected_dimensions": 384,
+            "pooling": "masked_mean_if_token_embeddings",
+            "normalization": "l2",
+        }
 
     def encode(self, texts: Sequence[str], *, query: bool = False) -> list[list[float]]:
         if not texts:
@@ -62,11 +93,24 @@ class E5SmallOnnxEncoder:
         output = self.session.run([self.output_name], feed)[0]
         if output.ndim == 2:
             vectors = output
-        else:
+        elif output.ndim == 3 and output.shape[:2] == mask.shape:
             weights = mask[:, :, None].astype(self.np.float32)
             vectors = (output * weights).sum(axis=1) / self.np.clip(weights.sum(axis=1), 1e-9, None)
+        else:
+            raise RuntimeError(
+                "Unsupported ONNX output shape; expected [batch,384] or "
+                f"[batch,sequence,384], received {tuple(output.shape)}"
+            )
+        if vectors.shape[0] != len(texts) or vectors.shape[1] != 384:
+            raise RuntimeError(
+                f"Unexpected embedding shape {tuple(vectors.shape)}; expected ({len(texts)}, 384)"
+            )
+        if not self.np.isfinite(vectors).all():
+            raise RuntimeError("ONNX model produced NaN or infinite embedding values")
         norms = self.np.linalg.norm(vectors, axis=1, keepdims=True)
-        vectors = vectors / self.np.clip(norms, 1e-12, None)
+        if (norms <= 1e-12).any():
+            raise RuntimeError("ONNX model produced a zero-length embedding")
+        vectors = vectors / norms
         return vectors.astype(self.np.float32).tolist()
 
 
