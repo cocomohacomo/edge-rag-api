@@ -2,6 +2,7 @@ from __future__ import annotations
 
 """Optional local ONNX embedding index. Lexical retrieval remains authoritative/fallback."""
 import hashlib
+import heapq
 import math
 import sqlite3
 import struct
@@ -142,6 +143,8 @@ class EmbeddingIndex:
         for start in range(0, len(rows), self.batch_size):
             batch = rows[start:start + self.batch_size]
             vectors = self.encoder.encode([row["content"] for row in batch], query=False)
+            if len(vectors) != len(batch):
+                raise RuntimeError(f"Encoder returned {len(vectors)} vectors for {len(batch)} texts")
             for row, vector in zip(batch, vectors):
                 packed = struct.pack(f"<{len(vector)}f", *vector)
                 self.db.execute(
@@ -169,6 +172,8 @@ class EmbeddingIndex:
         for start in range(0, len(rows), self.batch_size):
             batch = rows[start:start + self.batch_size]
             vectors = self.encoder.encode([row["content"] for row in batch], query=False)
+            if len(vectors) != len(batch):
+                raise RuntimeError(f"Encoder returned {len(vectors)} vectors for {len(batch)} texts")
             for row, vector in zip(batch, vectors):
                 self.db.execute(
                     "INSERT OR REPLACE INTO chunk_embeddings(chunk_id, dimensions, vector, content_hash) VALUES(?,?,?,?)",
@@ -180,30 +185,62 @@ class EmbeddingIndex:
         return count
 
     def search(self, query: str, limit: int = 20) -> list[dict]:
+        """Stream vectors from SQLite and retain only top-k candidates in memory."""
         if limit <= 0:
             return []
         query_vectors = self.encoder.encode([query], query=True)
-        if not query_vectors:
-            return []
+        if len(query_vectors) != 1:
+            raise RuntimeError(f"Encoder returned {len(query_vectors)} query vectors; expected 1")
         q = query_vectors[0]
-        rows = self.db.execute("""
+        if not q or any(not math.isfinite(float(value)) for value in q):
+            raise RuntimeError("Encoder returned an empty or non-finite query vector")
+        q_norm = math.sqrt(sum(float(value) * float(value) for value in q))
+        if q_norm <= 1e-12:
+            raise RuntimeError("Encoder returned a zero-length query vector")
+        q = [float(value) / q_norm for value in q]
+
+        cursor = self.db.execute("""
             SELECT c.id,c.content,d.title,d.path,e.dimensions,e.vector
             FROM chunk_embeddings e
             JOIN chunks c ON c.id=e.chunk_id
             JOIN documents d ON d.id=c.document_id
-        """).fetchall()
-        scored = []
-        for row in rows:
-            if int(row["dimensions"]) != len(q):
-                continue
-            vector = struct.unpack(f"<{len(q)}f", row["vector"])
-            score = sum(a * b for a, b in zip(q, vector))
-            scored.append((score, row))
-        scored.sort(key=lambda item: item[0], reverse=True)
-        return [{
-            "id": int(row["id"]), "text": row["content"], "source": row["title"],
-            "path": row["path"], "embedding_score": float(score)
-        } for score, row in scored[:limit]]
+        """)
+        best: list[tuple[float, int, dict]] = []
+        fetch_size = 256
+        while True:
+            rows = cursor.fetchmany(fetch_size)
+            if not rows:
+                break
+            for row in rows:
+                dimensions = int(row["dimensions"])
+                if dimensions != len(q):
+                    continue
+                expected_bytes = dimensions * 4
+                if len(row["vector"]) != expected_bytes:
+                    raise RuntimeError(
+                        f"Corrupt embedding blob for chunk {row['id']}: "
+                        f"expected {expected_bytes} bytes, got {len(row['vector'])}"
+                    )
+                vector = struct.unpack(f"<{dimensions}f", row["vector"])
+                if not all(math.isfinite(value) for value in vector):
+                    raise RuntimeError(f"Non-finite stored embedding for chunk {row['id']}")
+                norm = math.sqrt(sum(value * value for value in vector))
+                if norm <= 1e-12:
+                    continue
+                score = sum(a * (b / norm) for a, b in zip(q, vector))
+                chunk_id = int(row["id"])
+                item = {
+                    "id": chunk_id, "text": row["content"], "source": row["title"],
+                    "path": row["path"], "embedding_score": float(score)
+                }
+                entry = (score, -chunk_id, item)
+                if len(best) < limit:
+                    heapq.heappush(best, entry)
+                elif entry[:2] > best[0][:2]:
+                    heapq.heapreplace(best, entry)
+
+        ordered = sorted(best, key=lambda entry: (-entry[0], -entry[1]))
+        return [entry[2] for entry in ordered]
 
 
 def fuse_hybrid_results(lexical: list[dict], semantic: list[dict], limit: int = 5,
