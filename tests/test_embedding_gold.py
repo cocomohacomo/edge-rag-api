@@ -33,9 +33,17 @@ class EmbeddingGoldCorpusTests(unittest.TestCase):
                           "condition", "quantity", "deadline", "hard_negative"):
             self.assertGreaterEqual(counts.get(challenge, 0), 2, challenge)
         no_answer = [q for q in self.gold["queries"] if q.get("expected_no_answer")]
-        self.assertGreaterEqual(len(no_answer), 5)
-        self.assertGreaterEqual(len(self.gold["documents"]), 15)
-        self.assertGreaterEqual(len(self.gold["queries"]), 40)
+        self.assertGreaterEqual(len(no_answer), 15)
+        self.assertGreaterEqual(len(self.gold["documents"]), 25)
+        self.assertGreaterEqual(len(self.gold["queries"]), 70)
+        self.assertTrue(all(q.get("challenge_type") for q in self.gold["queries"]))
+        self.assertTrue(all(q.get("query", "").strip() for q in self.gold["queries"]))
+        self.assertTrue(all(q.get("relevant_sources") is not None for q in self.gold["queries"]))
+        self.assertTrue(all(q.get("challenge_type") == "hard_negative" for q in no_answer))
+        self.assertGreaterEqual(counts.get("vocabulary_mismatch", 0), 8)
+        self.assertGreaterEqual(counts.get("negation", 0), 8)
+        self.assertGreaterEqual(counts.get("quantity", 0), 6)
+        self.assertGreaterEqual(counts.get("deadline", 0), 6)
 
 
 if __name__ == "__main__":
