@@ -36,3 +36,22 @@ jobs:
           name: transcript-summary-gold-metrics
           path: transcript-summary-gold-results.json
           if-no-files-found: warn
+
+  embedding-scale-simulation:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/lightweight-embedding-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run synthetic 10k/100k embedding scale simulation
+        run: python benchmarks/simulate_embedding_scale.py --sizes 10000 100000 --queries 3 --batch-size 32 --output embedding-scale-simulation.json
+      - name: Upload scale simulation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: embedding-scale-simulation
+          path: embedding-scale-simulation.json
+          if-no-files-found: warn
