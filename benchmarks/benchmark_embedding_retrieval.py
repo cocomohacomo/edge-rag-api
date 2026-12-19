@@ -112,15 +112,15 @@ def run_benchmark(
             # Measure one real request before warm-up. Keep it separate from steady-state
             # percentiles so the report exposes first-use cost instead of hiding it.
             first_query = gold["queries"][0]["query"]
+            first_hybrid_started = time.perf_counter()
             first_started = time.perf_counter()
             first_lexical, _ = search_with_diagnostics(store, first_query, max(top_k, 10))
             first_lexical_ms = (time.perf_counter() - first_started) * 1000
             first_started = time.perf_counter()
             first_semantic = index.search(first_query, max(top_k * 4, 20))
             first_embedding_ms = (time.perf_counter() - first_started) * 1000
-            first_started = time.perf_counter()
             fuse_hybrid_results(first_lexical, first_semantic, max(top_k, 10))
-            first_hybrid_ms = (time.perf_counter() - first_started) * 1000 + first_lexical_ms + first_embedding_ms
+            first_hybrid_ms = (time.perf_counter() - first_hybrid_started) * 1000
 
             # Warm every query once (or more) before collecting steady-state samples.
             for _ in range(warmup_passes):
