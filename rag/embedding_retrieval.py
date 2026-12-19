@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+"""Optional local ONNX embedding index. Lexical retrieval remains authoritative/fallback."""
+import math
+import sqlite3
+import struct
+from pathlib import Path
+from typing import Protocol, Sequence
+
+
+class TextEncoder(Protocol):
+    def encode(self, texts: Sequence[str], *, query: bool = False) -> list[list[float]]: ...
+
+
+class E5SmallOnnxEncoder:
+    """Local-only multilingual-e5-small encoder; expects model.onnx and tokenizer.json."""
+    def __init__(self, model_dir: Path, *, max_length: int = 256, threads: int = 2):
+        model_dir = Path(model_dir)
+        model_path, tokenizer_path = model_dir / "model.onnx", model_dir / "tokenizer.json"
+        if not model_path.is_file() or not tokenizer_path.is_file():
+            raise FileNotFoundError(
+                f"Embedding model files missing under {model_dir}; expected model.onnx and tokenizer.json. "
+                "No model download is attempted."
+            )
+        try:
+            import numpy as np
+            import onnxruntime as ort
+            from tokenizers import Tokenizer
+        except ImportError as exc:
+            raise RuntimeError(
+                "Embedding retrieval requires local optional packages: numpy, onnxruntime, tokenizers."
+            ) from exc
+        self.np = np
+        self.tokenizer = Tokenizer.from_file(str(tokenizer_path))
+        self.tokenizer.enable_truncation(max_length=max_length)
+        self.tokenizer.enable_padding(length=max_length)
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = max(1, int(threads))
+        options.inter_op_num_threads = 1
+        options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        self.session = ort.InferenceSession(
+            str(model_path), sess_options=options, providers=["CPUExecutionProvider"]
+        )
+        self.input_names = {item.name for item in self.session.get_inputs()}
+        self.output_name = self.session.get_outputs()[0].name
+
+    def encode(self, texts: Sequence[str], *, query: bool = False) -> list[list[float]]:
+        if not texts:
+            return []
+        prefixed = [("query: " if query else "passage: ") + text for text in texts]
+        encodings = [self.tokenizer.encode(text) for text in prefixed]
+        ids = self.np.asarray([x.ids for x in encodings], dtype=self.np.int64)
+        mask = self.np.asarray([x.attention_mask for x in encodings], dtype=self.np.int64)
+        feed = {}
+        if "input_ids" in self.input_names:
+            feed["input_ids"] = ids
+        if "attention_mask" in self.input_names:
+            feed["attention_mask"] = mask
+        if "token_type_ids" in self.input_names:
+            feed["token_type_ids"] = self.np.zeros_like(ids)
+        output = self.session.run([self.output_name], feed)[0]
+        if output.ndim == 2:
+            vectors = output
+        else:
+            weights = mask[:, :, None].astype(self.np.float32)
+            vectors = (output * weights).sum(axis=1) / self.np.clip(weights.sum(axis=1), 1e-9, None)
+        norms = self.np.linalg.norm(vectors, axis=1, keepdims=True)
+        vectors = vectors / self.np.clip(norms, 1e-12, None)
+        return vectors.astype(self.np.float32).tolist()
+
+
+class EmbeddingIndex:
+    """SQLite-backed normalized float32 vectors with bounded top-k scoring."""
+    def __init__(self, db: sqlite3.Connection, encoder: TextEncoder, *, batch_size: int = 32):
+        self.db, self.encoder = db, encoder
+        self.batch_size = max(1, int(batch_size))
+        self.db.execute("""
+            CREATE TABLE IF NOT EXISTS chunk_embeddings(
+              chunk_id INTEGER PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
+              dimensions INTEGER NOT NULL, vector BLOB NOT NULL
+            )
+        """)
+        self.db.commit()
+
+    def rebuild(self) -> int:
+        rows = self.db.execute("SELECT id, content FROM chunks ORDER BY id").fetchall()
+        self.db.execute("DELETE FROM chunk_embeddings")
+        count = 0
+        for start in range(0, len(rows), self.batch_size):
+            batch = rows[start:start + self.batch_size]
+            vectors = self.encoder.encode([row["content"] for row in batch], query=False)
+            for row, vector in zip(batch, vectors):
+                packed = struct.pack(f"<{len(vector)}f", *vector)
+                self.db.execute(
+                    "INSERT OR REPLACE INTO chunk_embeddings(chunk_id, dimensions, vector) VALUES(?,?,?)",
+                    (int(row["id"]), len(vector), packed),
+                )
+                count += 1
+        self.db.commit()
+        return count
+
+    def sync_missing(self) -> int:
+        rows = self.db.execute("""
+            SELECT c.id, c.content FROM chunks c
+            LEFT JOIN chunk_embeddings e ON e.chunk_id=c.id
+            WHERE e.chunk_id IS NULL ORDER BY c.id
+        """).fetchall()
+        count = 0
+        for start in range(0, len(rows), self.batch_size):
+            batch = rows[start:start + self.batch_size]
+            vectors = self.encoder.encode([row["content"] for row in batch], query=False)
+            for row, vector in zip(batch, vectors):
+                self.db.execute(
+                    "INSERT OR REPLACE INTO chunk_embeddings(chunk_id, dimensions, vector) VALUES(?,?,?)",
+                    (int(row["id"]), len(vector), struct.pack(f"<{len(vector)}f", *vector)),
+                )
+                count += 1
+        self.db.commit()
+        return count
+
+    def search(self, query: str, limit: int = 20) -> list[dict]:
+        if limit <= 0:
+            return []
+        query_vectors = self.encoder.encode([query], query=True)
+        if not query_vectors:
+            return []
+        q = query_vectors[0]
+        rows = self.db.execute("""
+            SELECT c.id,c.content,d.title,d.path,e.dimensions,e.vector
+            FROM chunk_embeddings e
+            JOIN chunks c ON c.id=e.chunk_id
+            JOIN documents d ON d.id=c.document_id
+        """).fetchall()
+        scored = []
+        for row in rows:
+            if int(row["dimensions"]) != len(q):
+                continue
+            vector = struct.unpack(f"<{len(q)}f", row["vector"])
+            score = sum(a * b for a, b in zip(q, vector))
+            scored.append((score, row))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        return [{
+            "id": int(row["id"]), "text": row["content"], "source": row["title"],
+            "path": row["path"], "embedding_score": float(score)
+        } for score, row in scored[:limit]]
+
+
+def fuse_hybrid_results(lexical: list[dict], semantic: list[dict], limit: int = 5,
+                        rrf_k: int = 60) -> list[dict]:
+    """Fuse rankings by stable chunk identity; semantic similarity never replaces evidence checks."""
+    merged: dict[tuple[str, str], dict] = {}
+    scores: dict[tuple[str, str], float] = {}
+    for channel, rows in (("lexical", lexical), ("semantic", semantic)):
+        for rank, row in enumerate(rows, 1):
+            key = (str(row.get("path", row.get("source", ""))), str(row.get("text", "")))
+            item = merged.setdefault(key, dict(row))
+            item["retrieval_channels"] = sorted(set(item.get("retrieval_channels", [])) | {channel})
+            scores[key] = scores.get(key, 0.0) + 1.0 / (rrf_k + rank)
+            if channel == "semantic":
+                item["embedding_score"] = row.get("embedding_score")
+    ordered = sorted(merged.items(), key=lambda pair: scores[pair[0]], reverse=True)
+    result = []
+    for key, item in ordered[:max(1, int(limit))]:
+        item["hybrid_rrf_score"] = round(scores[key], 8)
+        result.append(item)
+    return result
