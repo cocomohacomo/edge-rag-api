@@ -275,7 +275,7 @@ class EmbeddingIndex:
                     raise RuntimeError(
                         f"Non-finite stored embedding for chunk {valid_rows[bad_index]['id']}"
                     )
-                zero_rows = np.linalg.norm(matrix, axis=1) <= 1e-12
+                zero_rows = ~np.any(matrix != 0.0, axis=1)
                 scores = matrix @ np.asarray(q, dtype=np.float32)
                 scored = zip(valid_rows, scores.tolist(), zero_rows.tolist())
                 for row, raw_score, is_zero in scored:
