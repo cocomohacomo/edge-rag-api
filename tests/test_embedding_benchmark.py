@@ -101,18 +101,18 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
         result = run_benchmark(
             gold, TinyEncoder(), repeats=1, top_k=5, warmup_passes=0
         )
-        self.assertEqual(result["query_count"], 46)
+        self.assertEqual(result["query_count"], 76)
         for mode in ("lexical", "embedding", "hybrid"):
             metrics = result["modes"][mode]
-            self.assertEqual(metrics["answerable_query_count"], 38)
-            self.assertEqual(metrics["answerable_sample_count"], 38)
-            self.assertEqual(metrics["no_answer_query_count"], 8)
+            self.assertEqual(metrics["answerable_query_count"], 58)
+            self.assertEqual(metrics["answerable_sample_count"], 58)
+            self.assertEqual(metrics["no_answer_query_count"], 18)
             self.assertEqual(set(metrics["challenge_breakdown"]), {
                 "paraphrase", "vocabulary_mismatch", "negation", "condition",
                 "quantity", "deadline", "entity_lookup", "hard_negative",
             })
             self.assertEqual(
-                metrics["challenge_breakdown"]["hard_negative"]["no_answer_query_count"], 8
+                metrics["challenge_breakdown"]["hard_negative"]["no_answer_query_count"], 18
             )
             self.assertIsNone(
                 metrics["challenge_breakdown"]["hard_negative"]["answerable_recall@5"]
