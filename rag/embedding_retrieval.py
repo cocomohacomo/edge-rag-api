@@ -233,6 +233,17 @@ class EmbeddingIndex:
         """
         if limit <= 0:
             return []
+        candidates: tuple[int, ...] | None = None
+        if candidate_ids is not None:
+            # Validate and normalize before query inference. Empty candidate sets
+            # need no model call, and oversized sets fail without wasting inference.
+            unique_candidates = list(dict.fromkeys(int(value) for value in candidate_ids))
+            if len(unique_candidates) > 900:
+                raise ValueError("candidate_ids is limited to 900 entries")
+            if not unique_candidates:
+                return []
+            candidates = tuple(unique_candidates)
+
         query_vectors = self.encoder.encode([query], query=True)
         if len(query_vectors) != 1:
             raise RuntimeError(f"Encoder returned {len(query_vectors)} query vectors; expected 1")
@@ -258,16 +269,9 @@ class EmbeddingIndex:
             JOIN documents d ON d.id=c.document_id
         """
         params: tuple[int, ...] = ()
-        if candidate_ids is not None:
-            # Stay below SQLite's conservative 999-variable limit and bound the
-            # per-request candidate memory. Deduplication preserves stable lookup.
-            candidates = list(dict.fromkeys(int(value) for value in candidate_ids))
-            if len(candidates) > 900:
-                raise ValueError("candidate_ids is limited to 900 entries")
-            if not candidates:
-                return []
+        if candidates is not None:
             sql += " WHERE e.chunk_id IN (" + ",".join("?" for _ in candidates) + ")"
-            params = tuple(candidates)
+            params = candidates
         cursor = self.db.execute(sql, params)
         best: list[tuple[float, int, dict]] = []
         fetch_size = 256
