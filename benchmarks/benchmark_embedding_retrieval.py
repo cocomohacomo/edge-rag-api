@@ -26,8 +26,12 @@ def _percentile(values: list[float], percentile: float) -> float:
     if not values:
         return 0.0
     ordered = sorted(values)
-    index = max(0, min(len(ordered) - 1, int((len(ordered) - 1) * percentile + 0.999999)))
-    return round(ordered[index], 3)
+    position = (len(ordered) - 1) * max(0.0, min(1.0, percentile))
+    lower = int(position)
+    upper = min(lower + 1, len(ordered) - 1)
+    fraction = position - lower
+    value = ordered[lower] * (1.0 - fraction) + ordered[upper] * fraction
+    return round(value, 3)
 
 
 def _rank_metrics(ranked_sources: list[str], relevant: set[str], ks=(1, 5, 10)) -> dict:
