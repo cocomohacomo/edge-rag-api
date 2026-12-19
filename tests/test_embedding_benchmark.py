@@ -19,7 +19,8 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
             ],
             "queries": [
                 {"id": "q1", "query": "申請の締切はいつですか", "relevant_sources": ["deadline.md"], "challenge_type": "deadline"},
-                {"id": "q2", "query": "会議担当者を教えて", "relevant_sources": ["meeting.md"], "challenge_type": "hard_negative"},
+                {"id": "q2", "query": "会議担当者を教えて", "relevant_sources": ["meeting.md"], "challenge_type": "entity_lookup"},
+                {"id": "q3", "query": "存在しない管理番号の受付窓口はどこですか", "relevant_sources": [], "challenge_type": "hard_negative", "expected_no_answer": True},
             ],
         }
 
@@ -34,7 +35,9 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
                          "warm-up excluded; query encoding included")
         for mode in ("lexical", "embedding", "hybrid"):
             self.assertGreaterEqual(result["modes"][mode]["latency_p50_ms"], 0)
-            self.assertEqual(result["modes"][mode]["query_count"], 4)
+            self.assertEqual(result["modes"][mode]["query_count"], 6)
+            self.assertEqual(result["modes"][mode]["no_answer_query_count"], 2)
+            self.assertIn("no_answer_retrieval_false_positive_rate", result["modes"][mode])
 
     def test_candidate_diagnostics_report_end_to_end_latency_and_recall(self):
         result = run_benchmark(
@@ -43,25 +46,30 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
         diagnostics = result["candidate_prefilter_diagnostics"]
         self.assertEqual(set(diagnostics), {"1", "2", "5", "10", "25", "50", "100"})
         one = diagnostics["1"]
-        self.assertEqual(one["query_count"], 2)
+        self.assertEqual(one["query_count"], 3)
         self.assertIn("end_to_end_latency_p95_ms", one)
         self.assertIn("embedding_latency_p95_ms", one)
         self.assertIn("semantic_gold_recall@5", one)
         self.assertIn("hybrid_gold_mrr", one)
         self.assertLessEqual(one["candidate_count_max"], 1)
-        self.assertEqual(one["candidate_filter_effective_query_count"], 2)
+        self.assertEqual(one["candidate_filter_effective_query_count"], 3)
         # Candidate counts are determined by lexical matches, not by the cap.
         # Even a cap larger than the corpus may return fewer than all indexed rows.
         self.assertLessEqual(diagnostics["10"]["candidate_count_max"], 2)
-        self.assertLessEqual(diagnostics["10"]["candidate_filter_effective_query_count"], 2)
-        self.assertEqual(len(one["cases"]), 2)
+        self.assertLessEqual(diagnostics["10"]["candidate_filter_effective_query_count"], 3)
+        self.assertEqual(len(one["cases"]), 3)
         self.assertIn("query_id", one["cases"][0])
         self.assertIn("semantic_topk_overlap", one["cases"][0])
         self.assertIn("hybrid_gold", one["cases"][0])
         self.assertIn("challenge_type", one["cases"][0])
         self.assertIn("challenge_breakdown", one)
         self.assertEqual(one["challenge_breakdown"]["deadline"]["query_count"], 1)
+        self.assertEqual(one["challenge_breakdown"]["entity_lookup"]["query_count"], 1)
         self.assertEqual(one["challenge_breakdown"]["hard_negative"]["query_count"], 1)
+        self.assertEqual(one["no_answer_query_count"], 1)
+        self.assertEqual(one["no_answer_retrieval_false_positive_rate"], 0.0)
+        self.assertTrue(one["cases"][2]["expected_no_answer"])
+        self.assertFalse(one["cases"][2]["retrieval_false_positive"])
 
     def test_zero_warmup_is_supported(self):
         result = run_benchmark(
