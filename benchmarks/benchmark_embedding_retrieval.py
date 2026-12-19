@@ -178,6 +178,7 @@ def run_benchmark(
                     "hybrid_gold_metrics": [],
                     "lexical_candidate_gold_coverage": [],
                     "candidate_counts": [],
+                    "cases": [],
                 }
                 for candidate_size in candidate_sizes
             }
@@ -221,6 +222,29 @@ def run_benchmark(
                         int(any(row["source"] in relevant for row in lexical_candidates))
                     )
                     metrics["candidate_counts"].append(len(candidate_ids))
+                    metrics["cases"].append({
+                        "query_id": query_case.get("id"),
+                        "query": query,
+                        "candidate_count": len(candidate_ids),
+                        "lexical_candidate_gold_coverage": bool(
+                            any(row["source"] in relevant for row in lexical_candidates)
+                        ),
+                        "semantic_topk_overlap": round(
+                            len(exhaustive_ids & restricted_ids) / max(len(exhaustive_ids), 1), 4
+                        ),
+                        "semantic_gold": _rank_metrics(
+                            [row["source"] for row in restricted], relevant
+                        ),
+                        "hybrid_gold": _rank_metrics(
+                            [row["source"] for row in hybrid], relevant
+                        ),
+                        "embedding_latency_ms": round(
+                            metrics["embedding_latencies_ms"][-1], 3
+                        ),
+                        "end_to_end_latency_ms": round(
+                            metrics["end_to_end_latencies_ms"][-1], 3
+                        ),
+                    })
 
             candidate_summary = {
                 size: {
@@ -274,6 +298,7 @@ def run_benchmark(
                     "end_to_end_latency_p95_ms": _percentile(
                         values["end_to_end_latencies_ms"], 0.95
                     ),
+                    "cases": values["cases"],
                 }
                 for size, values in candidate_diagnostics.items()
             }
