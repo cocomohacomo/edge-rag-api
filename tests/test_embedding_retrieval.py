@@ -110,6 +110,54 @@ class EmbeddingRetrievalTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "returned 0 vectors"):
             broken.sync_missing()
 
+    def test_rebuild_and_sync_respect_configured_batch_bound(self):
+        class TrackingEncoder(FakeEncoder):
+            def __init__(self):
+                self.max_batch = 0
+
+            def encode(self, texts, *, query=False):
+                self.max_batch = max(self.max_batch, len(texts))
+                return super().encode(texts, query=query)
+
+        for index in range(10):
+            self.store.add_document(
+                Path(self.tmp.name) / f"batch-{index:02d}.md",
+                f"文書番号{index}の本文です。",
+            )
+        encoder = TrackingEncoder()
+        bounded = EmbeddingIndex(self.store.db, encoder, batch_size=3)
+        self.assertEqual(bounded.rebuild(), 12)
+        self.assertLessEqual(encoder.max_batch, 3)
+        self.assertEqual(bounded.sync_missing(), 0)
+
+    def test_sync_failure_rolls_back_partial_index_changes(self):
+        self.index.sync_missing()
+        chunk_id = self.store.db.execute(
+            "SELECT id FROM chunks ORDER BY id LIMIT 1"
+        ).fetchone()[0]
+        old_hash = self.store.db.execute(
+            "SELECT content_hash FROM chunk_embeddings WHERE chunk_id=?",
+            (chunk_id,),
+        ).fetchone()[0]
+        self.store.db.execute(
+            "UPDATE chunks SET content=? WHERE id=?",
+            ("変更された申請期限は1月1日です。", chunk_id),
+        )
+        self.store.db.commit()
+
+        class ShortEncoder:
+            def encode(self, texts, *, query=False):
+                return []
+
+        broken = EmbeddingIndex(self.store.db, ShortEncoder())
+        with self.assertRaisesRegex(RuntimeError, "returned 0 vectors"):
+            broken.sync_missing()
+        current_hash = self.store.db.execute(
+            "SELECT content_hash FROM chunk_embeddings WHERE chunk_id=?",
+            (chunk_id,),
+        ).fetchone()[0]
+        self.assertEqual(current_hash, old_hash)
+
     def test_hybrid_fusion_keeps_both_channels(self):
         lexical = [{"path": "a.md", "source": "a.md", "text": "same", "score": 0.7}]
         semantic = [{"path": "b.md", "source": "b.md", "text": "meaning", "embedding_score": 0.9}]
