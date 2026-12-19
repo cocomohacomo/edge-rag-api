@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "description": "Curated Japanese paraphrase retrieval cases. This is a small regression set, not a production-quality benchmark.",
+  "documents": [
+    {"source":"offline_policy.md","text":"このアプリケーションは外部ネットワークへの接続を行わず、すべての処理を端末内で実行する。"},
+    {"source":"gpu_policy.md","text":"推論処理は外部GPUを前提としない。CPUのみの環境で動作する。"},
+    {"source":"memory_spec.md","text":"対象端末のメモリ容量は8GBとする。検索処理とモデル実行のピーク使用量を測定する。"},
+    {"source":"deadline_policy.md","text":"申請書の提出期限は2026年12月20日までとする。期限後の提出は受け付けない。"},
+    {"source":"grant_policy.md","text":"補助率は対象経費の2分の1とし、上限額は80万円とする。"},
+    {"source":"storage_spec.md","text":"文書データはSQLiteに保存し、全文検索にはFTS5を使用する。"},
+    {"source":"embedding_spec.md","text":"意味検索モデルはローカルのONNX Runtimeで実行し、モデルの自動ダウンロードは禁止する。"},
+    {"source":"chunk_spec.md","text":"文書は420文字を目安に分割し、チャンク間に70文字の重複を設ける。"},
+    {"source":"distractor.md","text":"会議の担当者は佐藤で、次回の打ち合わせ場所は市役所の会議室とする。"}
+  ],
+  "queries": [
+    {"id":"q01","query":"インターネットにつながずに端末内だけで使えますか","relevant_sources":["offline_policy.md"]},
+    {"id":"q02","query":"GPUを別途用意しなくてもCPUだけで推論できますか","relevant_sources":["gpu_policy.md"]},
+    {"id":"q03","query":"RAMが8ギガバイトのPCを動作対象にしていますか","relevant_sources":["memory_spec.md"]},
+    {"id":"q04","query":"申請を受け付ける最終日はいつですか","relevant_sources":["deadline_policy.md"]},
+    {"id":"q05","query":"対象経費に対して何割を助成し、上限はいくらですか","relevant_sources":["grant_policy.md"]},
+    {"id":"q06","query":"データベースと全文検索エンジンには何を採用していますか","relevant_sources":["storage_spec.md"]},
+    {"id":"q07","query":"ベクトルモデルをネットから取得せずローカルで動かす方式は何ですか","relevant_sources":["embedding_spec.md"]},
+    {"id":"q08","query":"テキストを何文字ごとに区切り、前後をどれだけ重ねますか","relevant_sources":["chunk_spec.md"]}
+  ]
+}
