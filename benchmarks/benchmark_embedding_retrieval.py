@@ -174,7 +174,7 @@ def run_benchmark(
                     "semantic_topk_overlap": [],
                     "gold_recall": [],
                 }
-                for candidate_size in (10, 25, 50, 100, 250, 500)
+                for candidate_size in (10, 25, 50, 100)
             }
             for query_case in gold["queries"]:
                 query = query_case["query"]
@@ -183,7 +183,7 @@ def run_benchmark(
                 exhaustive_ids = {row["id"] for row in exhaustive}
                 for candidate_size, metrics in candidate_diagnostics.items():
                     lexical_candidates, _ = search_with_diagnostics(
-                        store, query, int(candidate_size)
+                        store, query, int(candidate_size), include_ids=True
                     )
                     candidate_ids = [row["id"] for row in lexical_candidates]
                     started = time.perf_counter()
