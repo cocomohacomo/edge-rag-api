@@ -74,7 +74,7 @@ def _seed_corpus(store: Store, count: int, batch_size: int = 1000) -> None:
             text = f"{marker}。これは大規模検索シミュレーション用の文書です。管理番号{index:06d}。"
             terms = " ".join(japanese_terms(text))
             documents.append((path, title, f"synthetic-{index:06d}"))
-            chunks.append((index + 1, 0, text, terms))
+            chunks.append((0, text, terms))
         db.executemany(
             "INSERT INTO documents(path,title,sha256) VALUES(?,?,?)", documents
         )
@@ -107,10 +107,11 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 {"query": marker, "expected": name}
                 for name, marker in CATEGORIES[:query_count]
             ]
-            lexical_ms, semantic_ms, hybrid_ms = [], [], []
+            lexical_ms, semantic_ms, hybrid_ms, hybrid_end_to_end_ms = [], [], [], []
             exact_top1 = {"lexical": 0, "embedding": 0, "hybrid": 0}
             topk_checks = 0
             for case in queries:
+                hybrid_started = time.perf_counter()
                 started = time.perf_counter()
                 lexical, _ = search_with_diagnostics(store, case["query"], 10)
                 lexical_ms.append((time.perf_counter() - started) * 1000)
@@ -122,6 +123,7 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 started = time.perf_counter()
                 hybrid = fuse_hybrid_results(lexical, semantic, 10)
                 hybrid_ms.append((time.perf_counter() - started) * 1000)
+                hybrid_end_to_end_ms.append((time.perf_counter() - hybrid_started) * 1000)
 
                 for mode, rows in (("lexical", lexical), ("embedding", semantic), ("hybrid", hybrid)):
                     if rows and rows[0]["source"].startswith(case["expected"] + "-"):
@@ -154,10 +156,7 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 "latency": {
                     "lexical": stats(lexical_ms),
                     "embedding_scan_and_encode": stats(semantic_ms),
-                    "hybrid_end_to_end": stats([
-                        lexical_ms[i] + semantic_ms[i] + hybrid_ms[i]
-                        for i in range(len(queries))
-                    ]),
+                    "hybrid_end_to_end": stats(hybrid_end_to_end_ms),
                     "rrf_fusion_only": stats(hybrid_ms),
                 },
                 "limitations": [
