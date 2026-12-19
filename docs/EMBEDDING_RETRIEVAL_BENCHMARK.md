@@ -89,3 +89,10 @@ The added cases are still manually authored smoke/regression probes over a tiny 
 The Gold set includes explicit `expected_no_answer` cases with an empty `relevant_sources` list. These probes represent unsupported premises or missing facts, such as a meeting reservation deadline absent from the corpus. Reports expose `no_answer_retrieval_false_positive_rate` for lexical, embedding, hybrid, and candidate-prefilter paths, including challenge-group and per-query results.
 
 This metric is deliberately named as retrieval exposure: it records whether any source was returned for a no-answer probe. It is not an answer-generation abstention metric, and a returned distractor does not by itself prove that the final answerer will hallucinate. The separate answerability/independent-checker gate remains responsible for refusing unsupported claims. Hard-negative probes must not be counted as ordinary relevant-source recall cases.
+
+
+## Opt-in cosine similarity threshold
+
+`EmbeddingIndex.search(..., min_similarity=x)` supports an explicit cosine threshold in the inclusive range [-1, 1]. The default is `None`, preserving the existing exhaustive top-k behavior. Thresholding is applied identically in NumPy and pure-Python paths and is opt-in only; no universal threshold is selected because cosine-score calibration depends on the actual model, corpus, and query distribution.
+
+Use a real-model threshold sweep to compare answerable-query Recall@k against the unanswerable retrieval exposure rate. Do not enable a threshold globally based on synthetic vectors or the tiny curated Gold set. A score threshold is a retrieval control, not a substitute for answerability validation or evidence checks.
