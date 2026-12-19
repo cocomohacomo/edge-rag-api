@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Curated Japanese retrieval regression set with paraphrase, vocabulary-mismatch, negation, condition, quantity, deadline and hard-negative challenge labels. Still a small smoke set, not a production-quality benchmark.",
+  "description": "Curated Japanese retrieval regression set with paraphrase, vocabulary-mismatch, negation, condition, quantity, deadline and hard-negative challenge labels. Still a small smoke set, not a production-quality benchmark. Includes explicit unanswerable hard-negative probes; these measure retrieval exposure, not answer generation abstention.",
   "documents": [
     {
       "source": "offline_policy.md",
@@ -186,7 +186,7 @@
     },
     {
       "id": "q19",
-      "challenge_type": "hard_negative",
+      "challenge_type": "entity_lookup",
       "query": "会議室の予約期限と担当者は誰ですか",
       "relevant_sources": [
         "distractor.md"
@@ -196,9 +196,22 @@
       "id": "q20",
       "challenge_type": "hard_negative",
       "query": "GPUを使う会議の開催場所はどこですか",
-      "relevant_sources": [
-        "distractor.md"
-      ]
+      "relevant_sources": [],
+      "expected_no_answer": true
+    },
+    {
+      "id": "q21",
+      "query": "会議室の予約期限はいつですか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q22",
+      "query": "外部GPUを使う会議の開催場所はどこですか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
     }
   ]
 }
