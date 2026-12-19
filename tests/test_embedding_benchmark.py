@@ -54,6 +54,10 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
         # Even a cap larger than the corpus may return fewer than all indexed rows.
         self.assertLessEqual(diagnostics["10"]["candidate_count_max"], 2)
         self.assertLessEqual(diagnostics["10"]["candidate_filter_effective_query_count"], 2)
+        self.assertEqual(len(one["cases"]), 2)
+        self.assertIn("query_id", one["cases"][0])
+        self.assertIn("semantic_topk_overlap", one["cases"][0])
+        self.assertIn("hybrid_gold", one["cases"][0])
 
     def test_zero_warmup_is_supported(self):
         result = run_benchmark(
