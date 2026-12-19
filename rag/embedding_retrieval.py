@@ -209,7 +209,13 @@ class EmbeddingIndex:
             raise
 
     def search(self, query: str, limit: int = 20) -> list[dict]:
-        """Stream vectors from SQLite and retain only top-k candidates in memory."""
+        """Stream normalized vectors in bounded batches and retain only top-k candidates.
+
+        Stored vectors are L2-normalized by _write_embedding_batch. Search therefore
+        validates blob shape and finiteness, but does not recompute every stored norm.
+        NumPy is optional: when present, each SQLite page is scored with one matrix
+        multiplication; otherwise the bounded pure-Python path is used.
+        """
         if limit <= 0:
             return []
         query_vectors = self.encoder.encode([query], query=True)
@@ -223,6 +229,11 @@ class EmbeddingIndex:
             raise RuntimeError("Encoder returned a zero-length query vector")
         q = [float(value) / q_norm for value in q]
 
+        try:
+            import numpy as np
+        except ImportError:
+            np = None
+
         cursor = self.db.execute("""
             SELECT c.id,c.content,d.title,d.path,e.dimensions,e.vector
             FROM chunk_embeddings e
@@ -235,6 +246,7 @@ class EmbeddingIndex:
             rows = cursor.fetchmany(fetch_size)
             if not rows:
                 break
+            valid_rows = []
             for row in rows:
                 dimensions = int(row["dimensions"])
                 if dimensions != len(q):
@@ -245,23 +257,54 @@ class EmbeddingIndex:
                         f"Corrupt embedding blob for chunk {row['id']}: "
                         f"expected {expected_bytes} bytes, got {len(row['vector'])}"
                     )
-                vector = struct.unpack(f"<{dimensions}f", row["vector"])
-                if not all(math.isfinite(value) for value in vector):
-                    raise RuntimeError(f"Non-finite stored embedding for chunk {row['id']}")
-                norm = math.sqrt(sum(value * value for value in vector))
-                if norm <= 1e-12:
-                    continue
-                score = sum(a * (b / norm) for a, b in zip(q, vector))
-                chunk_id = int(row["id"])
-                item = {
-                    "id": chunk_id, "text": row["content"], "source": row["title"],
-                    "path": row["path"], "embedding_score": float(score)
-                }
-                entry = (score, -chunk_id, item)
-                if len(best) < limit:
-                    heapq.heappush(best, entry)
-                elif entry[:2] > best[0][:2]:
-                    heapq.heapreplace(best, entry)
+                valid_rows.append(row)
+            if not valid_rows:
+                continue
+
+            if np is not None:
+                matrix = np.frombuffer(
+                    b"".join(row["vector"] for row in valid_rows), dtype="<f4"
+                ).reshape(len(valid_rows), len(q))
+                finite_rows = np.isfinite(matrix).all(axis=1)
+                if not finite_rows.all():
+                    bad_index = int(np.flatnonzero(~finite_rows)[0])
+                    raise RuntimeError(
+                        f"Non-finite stored embedding for chunk {valid_rows[bad_index]['id']}"
+                    )
+                scores = matrix @ np.asarray(q, dtype=np.float32)
+                scored = zip(valid_rows, scores.tolist())
+                for row, raw_score in scored:
+                    score = float(raw_score)
+                    if not any(row["vector"]):
+                        continue
+                    chunk_id = int(row["id"])
+                    item = {
+                        "id": chunk_id, "text": row["content"], "source": row["title"],
+                        "path": row["path"], "embedding_score": score
+                    }
+                    entry = (score, -chunk_id, item)
+                    if len(best) < limit:
+                        heapq.heappush(best, entry)
+                    elif entry[:2] > best[0][:2]:
+                        heapq.heapreplace(best, entry)
+            else:
+                for row in valid_rows:
+                    vector = struct.unpack(f"<{len(q)}f", row["vector"])
+                    if not all(math.isfinite(value) for value in vector):
+                        raise RuntimeError(f"Non-finite stored embedding for chunk {row['id']}")
+                    if not any(vector):
+                        continue
+                    score = sum(a * b for a, b in zip(q, vector))
+                    chunk_id = int(row["id"])
+                    item = {
+                        "id": chunk_id, "text": row["content"], "source": row["title"],
+                        "path": row["path"], "embedding_score": float(score)
+                    }
+                    entry = (score, -chunk_id, item)
+                    if len(best) < limit:
+                        heapq.heappush(best, entry)
+                    elif entry[:2] > best[0][:2]:
+                        heapq.heapreplace(best, entry)
 
         ordered = sorted(best, key=lambda entry: (-entry[0], -entry[1]))
         return [entry[2] for entry in ordered]
