@@ -68,6 +68,12 @@ class EmbeddingBenchmarkTests(unittest.TestCase):
         self.assertEqual(one["challenge_breakdown"]["hard_negative"]["query_count"], 1)
         self.assertEqual(one["no_answer_query_count"], 1)
         self.assertEqual(one["no_answer_retrieval_false_positive_rate"], 1.0)
+        threshold_diagnostics = result["similarity_threshold_diagnostics"]
+        self.assertEqual(set(threshold_diagnostics), {"0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8"})
+        self.assertEqual(threshold_diagnostics["0.2"]["query_count"], 3)
+        self.assertEqual(threshold_diagnostics["0.2"]["no_answer_query_count"], 1)
+        self.assertEqual(threshold_diagnostics["0.2"]["no_answer_retrieval_false_positive_rate"], 1.0)
+        self.assertEqual(len(threshold_diagnostics["0.2"]["cases"]), 3)
         self.assertTrue(one["cases"][2]["expected_no_answer"])
         self.assertTrue(one["cases"][2]["retrieval_false_positive"])
 
