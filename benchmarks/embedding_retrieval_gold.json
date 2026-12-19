@@ -1,25 +1,204 @@
 {
   "schema_version": 1,
-  "description": "Curated Japanese paraphrase retrieval cases. This is a small regression set, not a production-quality benchmark.",
+  "description": "Curated Japanese retrieval regression set with paraphrase, vocabulary-mismatch, negation, condition, quantity, deadline and hard-negative challenge labels. Still a small smoke set, not a production-quality benchmark.",
   "documents": [
-    {"source":"offline_policy.md","text":"このアプリケーションは外部ネットワークへの接続を行わず、すべての処理を端末内で実行する。"},
-    {"source":"gpu_policy.md","text":"推論処理は外部GPUを前提としない。CPUのみの環境で動作する。"},
-    {"source":"memory_spec.md","text":"対象端末のメモリ容量は8GBとする。検索処理とモデル実行のピーク使用量を測定する。"},
-    {"source":"deadline_policy.md","text":"申請書の提出期限は2026年12月20日までとする。期限後の提出は受け付けない。"},
-    {"source":"grant_policy.md","text":"補助率は対象経費の2分の1とし、上限額は80万円とする。"},
-    {"source":"storage_spec.md","text":"文書データはSQLiteに保存し、全文検索にはFTS5を使用する。"},
-    {"source":"embedding_spec.md","text":"意味検索モデルはローカルのONNX Runtimeで実行し、モデルの自動ダウンロードは禁止する。"},
-    {"source":"chunk_spec.md","text":"文書は420文字を目安に分割し、チャンク間に70文字の重複を設ける。"},
-    {"source":"distractor.md","text":"会議の担当者は佐藤で、次回の打ち合わせ場所は市役所の会議室とする。"}
+    {
+      "source": "offline_policy.md",
+      "text": "このアプリケーションは外部ネットワークへの接続を行わず、すべての処理を端末内で実行する。"
+    },
+    {
+      "source": "gpu_policy.md",
+      "text": "推論処理は外部GPUを前提としない。CPUのみの環境で動作する。"
+    },
+    {
+      "source": "memory_spec.md",
+      "text": "対象端末のメモリ容量は8GBとする。検索処理とモデル実行のピーク使用量を測定する。"
+    },
+    {
+      "source": "deadline_policy.md",
+      "text": "申請書の提出期限は2026年12月20日までとする。期限後の提出は受け付けない。"
+    },
+    {
+      "source": "grant_policy.md",
+      "text": "補助率は対象経費の2分の1とし、上限額は80万円とする。"
+    },
+    {
+      "source": "storage_spec.md",
+      "text": "文書データはSQLiteに保存し、全文検索にはFTS5を使用する。"
+    },
+    {
+      "source": "embedding_spec.md",
+      "text": "意味検索モデルはローカルのONNX Runtimeで実行し、モデルの自動ダウンロードは禁止する。"
+    },
+    {
+      "source": "chunk_spec.md",
+      "text": "文書は420文字を目安に分割し、チャンク間に70文字の重複を設ける。"
+    },
+    {
+      "source": "distractor.md",
+      "text": "会議の担当者は佐藤で、次回の打ち合わせ場所は市役所の会議室とする。"
+    }
   ],
   "queries": [
-    {"id":"q01","query":"インターネットにつながずに端末内だけで使えますか","relevant_sources":["offline_policy.md"]},
-    {"id":"q02","query":"GPUを別途用意しなくてもCPUだけで推論できますか","relevant_sources":["gpu_policy.md"]},
-    {"id":"q03","query":"RAMが8ギガバイトのPCを動作対象にしていますか","relevant_sources":["memory_spec.md"]},
-    {"id":"q04","query":"申請を受け付ける最終日はいつですか","relevant_sources":["deadline_policy.md"]},
-    {"id":"q05","query":"対象経費に対して何割を助成し、上限はいくらですか","relevant_sources":["grant_policy.md"]},
-    {"id":"q06","query":"データベースと全文検索エンジンには何を採用していますか","relevant_sources":["storage_spec.md"]},
-    {"id":"q07","query":"ベクトルモデルをネットから取得せずローカルで動かす方式は何ですか","relevant_sources":["embedding_spec.md"]},
-    {"id":"q08","query":"テキストを何文字ごとに区切り、前後をどれだけ重ねますか","relevant_sources":["chunk_spec.md"]}
+    {
+      "id": "q01",
+      "query": "インターネットにつながずに端末内だけで使えますか",
+      "relevant_sources": [
+        "offline_policy.md"
+      ],
+      "challenge_type": "paraphrase"
+    },
+    {
+      "id": "q02",
+      "query": "GPUを別途用意しなくてもCPUだけで推論できますか",
+      "relevant_sources": [
+        "gpu_policy.md"
+      ],
+      "challenge_type": "paraphrase"
+    },
+    {
+      "id": "q03",
+      "query": "RAMが8ギガバイトのPCを動作対象にしていますか",
+      "relevant_sources": [
+        "memory_spec.md"
+      ],
+      "challenge_type": "paraphrase"
+    },
+    {
+      "id": "q04",
+      "query": "申請を受け付ける最終日はいつですか",
+      "relevant_sources": [
+        "deadline_policy.md"
+      ],
+      "challenge_type": "paraphrase"
+    },
+    {
+      "id": "q05",
+      "query": "対象経費に対して何割を助成し、上限はいくらですか",
+      "relevant_sources": [
+        "grant_policy.md"
+      ],
+      "challenge_type": "paraphrase"
+    },
+    {
+      "id": "q06",
+      "query": "データベースと全文検索エンジンには何を採用していますか",
+      "relevant_sources": [
+        "storage_spec.md"
+      ],
+      "challenge_type": "paraphrase"
+    },
+    {
+      "id": "q07",
+      "query": "ベクトルモデルをネットから取得せずローカルで動かす方式は何ですか",
+      "relevant_sources": [
+        "embedding_spec.md"
+      ],
+      "challenge_type": "paraphrase"
+    },
+    {
+      "id": "q08",
+      "query": "テキストを何文字ごとに区切り、前後をどれだけ重ねますか",
+      "relevant_sources": [
+        "chunk_spec.md"
+      ],
+      "challenge_type": "paraphrase"
+    },
+    {
+      "id": "q09",
+      "challenge_type": "vocabulary_mismatch",
+      "query": "通信環境がない場所でも利用可能ですか",
+      "relevant_sources": [
+        "offline_policy.md"
+      ]
+    },
+    {
+      "id": "q10",
+      "challenge_type": "vocabulary_mismatch",
+      "query": "ネット接続を遮断した状態で端末単体で処理できますか",
+      "relevant_sources": [
+        "offline_policy.md"
+      ]
+    },
+    {
+      "id": "q11",
+      "challenge_type": "vocabulary_mismatch",
+      "query": "演算アクセラレータなしの構成で動作しますか",
+      "relevant_sources": [
+        "gpu_policy.md"
+      ]
+    },
+    {
+      "id": "q12",
+      "challenge_type": "vocabulary_mismatch",
+      "query": "本体の記憶領域はどの程度必要ですか",
+      "relevant_sources": [
+        "memory_spec.md"
+      ]
+    },
+    {
+      "id": "q13",
+      "challenge_type": "negation",
+      "query": "外部GPUを使うことが必須条件になっていますか",
+      "relevant_sources": [
+        "gpu_policy.md"
+      ]
+    },
+    {
+      "id": "q14",
+      "challenge_type": "negation",
+      "query": "期限を過ぎても申請を提出できる例外はありますか",
+      "relevant_sources": [
+        "deadline_policy.md"
+      ]
+    },
+    {
+      "id": "q15",
+      "challenge_type": "condition",
+      "query": "どの費用を基準に補助割合を計算しますか",
+      "relevant_sources": [
+        "grant_policy.md"
+      ]
+    },
+    {
+      "id": "q16",
+      "challenge_type": "quantity",
+      "query": "助成対象経費の半額補助には金額の天井がありますか",
+      "relevant_sources": [
+        "grant_policy.md"
+      ]
+    },
+    {
+      "id": "q17",
+      "challenge_type": "deadline",
+      "query": "締め切りを超えた書類は受理されますか",
+      "relevant_sources": [
+        "deadline_policy.md"
+      ]
+    },
+    {
+      "id": "q18",
+      "challenge_type": "vocabulary_mismatch",
+      "query": "検索用の索引データはどの仕組みで保持しますか",
+      "relevant_sources": [
+        "storage_spec.md"
+      ]
+    },
+    {
+      "id": "q19",
+      "challenge_type": "hard_negative",
+      "query": "会議室の予約期限と担当者は誰ですか",
+      "relevant_sources": [
+        "distractor.md"
+      ]
+    },
+    {
+      "id": "q20",
+      "challenge_type": "hard_negative",
+      "query": "GPUを使う会議の開催場所はどこですか",
+      "relevant_sources": [
+        "distractor.md"
+      ]
+    }
   ]
 }
