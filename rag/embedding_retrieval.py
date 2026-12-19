@@ -117,9 +117,11 @@ class E5SmallOnnxEncoder:
 
 class EmbeddingIndex:
     """SQLite-backed normalized float32 vectors with bounded top-k scoring."""
-    def __init__(self, db: sqlite3.Connection, encoder: TextEncoder, *, batch_size: int = 32):
+    def __init__(self, db: sqlite3.Connection, encoder: TextEncoder, *, batch_size: int = 32,
+                 use_numpy: bool = True):
         self.db, self.encoder = db, encoder
         self.batch_size = max(1, int(batch_size))
+        self.use_numpy = bool(use_numpy)
         self.db.execute("""
             CREATE TABLE IF NOT EXISTS chunk_embeddings(
               chunk_id INTEGER PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
@@ -229,10 +231,12 @@ class EmbeddingIndex:
             raise RuntimeError("Encoder returned a zero-length query vector")
         q = [float(value) / q_norm for value in q]
 
-        try:
-            import numpy as np
-        except ImportError:
-            np = None
+        np = None
+        if self.use_numpy:
+            try:
+                import numpy as np
+            except ImportError:
+                np = None
 
         cursor = self.db.execute("""
             SELECT c.id,c.content,d.title,d.path,e.dimensions,e.vector
