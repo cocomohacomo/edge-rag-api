@@ -174,7 +174,7 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 },
                 "limitations": [
                     "Synthetic category encoder is not a trained embedding model.",
-                    "Each query performs exactly one semantic full-index scan; top-k is checked on that result.",
+                    "Each query performs one full-index scan per implementation (NumPy and Python) for direct comparison; top-k is checked on those results.",
                     "Category-coded vectors do not measure Japanese semantic retrieval quality.",
                     "GitHub-hosted runner timings are not representative of the target i5 laptop.",
                     "Peak RSS is process high-water mark and can include earlier test phases.",
