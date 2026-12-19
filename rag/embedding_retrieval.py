@@ -136,51 +136,66 @@ class EmbeddingIndex:
     def _content_hash(content: str) -> str:
         return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
+    def _write_embedding_batch(self, batch: list, *, replace: bool = True) -> int:
+        if not batch:
+            return 0
+        vectors = self.encoder.encode([row["content"] for row in batch], query=False)
+        if len(vectors) != len(batch):
+            raise RuntimeError(f"Encoder returned {len(vectors)} vectors for {len(batch)} texts")
+        for row, vector in zip(batch, vectors):
+            if not vector or any(not math.isfinite(float(value)) for value in vector):
+                raise RuntimeError(f"Encoder returned an empty or non-finite vector for chunk {row['id']}")
+            norm = math.sqrt(sum(float(value) * float(value) for value in vector))
+            if norm <= 1e-12:
+                raise RuntimeError(f"Encoder returned a zero-length vector for chunk {row['id']}")
+            normalized = [float(value) / norm for value in vector]
+            packed = struct.pack(f"<{len(normalized)}f", *normalized)
+            self.db.execute(
+                "INSERT OR REPLACE INTO chunk_embeddings(chunk_id, dimensions, vector, content_hash) VALUES(?,?,?,?)",
+                (int(row["id"]), len(normalized), packed, self._content_hash(row["content"])),
+            )
+        return len(batch)
+
     def rebuild(self) -> int:
-        rows = self.db.execute("SELECT id, content FROM chunks ORDER BY id").fetchall()
-        self.db.execute("DELETE FROM chunk_embeddings")
         count = 0
-        for start in range(0, len(rows), self.batch_size):
-            batch = rows[start:start + self.batch_size]
-            vectors = self.encoder.encode([row["content"] for row in batch], query=False)
-            if len(vectors) != len(batch):
-                raise RuntimeError(f"Encoder returned {len(vectors)} vectors for {len(batch)} texts")
-            for row, vector in zip(batch, vectors):
-                packed = struct.pack(f"<{len(vector)}f", *vector)
-                self.db.execute(
-                    "INSERT OR REPLACE INTO chunk_embeddings(chunk_id, dimensions, vector, content_hash) VALUES(?,?,?,?)",
-                    (int(row["id"]), len(vector), packed, self._content_hash(row["content"])),
-                )
-                count += 1
-        self.db.commit()
-        return count
+        self.db.execute("SAVEPOINT embedding_rebuild")
+        try:
+            self.db.execute("DELETE FROM chunk_embeddings")
+            cursor = self.db.execute("SELECT id, content FROM chunks ORDER BY id")
+            while True:
+                rows = cursor.fetchmany(self.batch_size)
+                if not rows:
+                    break
+                count += self._write_embedding_batch(rows)
+            self.db.execute("RELEASE SAVEPOINT embedding_rebuild")
+            self.db.commit()
+            return count
+        except Exception:
+            self.db.execute("ROLLBACK TO SAVEPOINT embedding_rebuild")
+            self.db.execute("RELEASE SAVEPOINT embedding_rebuild")
+            raise
 
     def sync_missing(self) -> int:
-        # Remove orphaned vectors even when SQLite foreign-key enforcement was disabled
-        # by the caller's connection.
+        # Stream stale rows so index maintenance does not materialize the corpus in RAM.
         self.db.execute("DELETE FROM chunk_embeddings WHERE chunk_id NOT IN (SELECT id FROM chunks)")
-        rows = []
-        for row in self.db.execute("""
+        cursor = self.db.execute("""
             SELECT c.id, c.content, e.content_hash
             FROM chunks c
             LEFT JOIN chunk_embeddings e ON e.chunk_id=c.id
             ORDER BY c.id
-        """).fetchall():
-            if row["content_hash"] != self._content_hash(row["content"]):
-                rows.append(row)
+        """)
         count = 0
-        for start in range(0, len(rows), self.batch_size):
-            batch = rows[start:start + self.batch_size]
-            vectors = self.encoder.encode([row["content"] for row in batch], query=False)
-            if len(vectors) != len(batch):
-                raise RuntimeError(f"Encoder returned {len(vectors)} vectors for {len(batch)} texts")
-            for row, vector in zip(batch, vectors):
-                self.db.execute(
-                    "INSERT OR REPLACE INTO chunk_embeddings(chunk_id, dimensions, vector, content_hash) VALUES(?,?,?,?)",
-                    (int(row["id"]), len(vector), struct.pack(f"<{len(vector)}f", *vector),
-                     self._content_hash(row["content"])),
-                )
-                count += 1
+        batch = []
+        while True:
+            rows = cursor.fetchmany(self.batch_size)
+            if not rows:
+                break
+            for row in rows:
+                if row["content_hash"] != self._content_hash(row["content"]):
+                    batch.append(row)
+            if batch:
+                count += self._write_embedding_batch(batch)
+                batch.clear()
         self.db.commit()
         return count
 
