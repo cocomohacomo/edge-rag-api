@@ -1,4 +1,5 @@
 import sqlite3
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -100,6 +101,32 @@ class EmbeddingRetrievalTests(unittest.TestCase):
             ["tie-00.md", "tie-01.md", "tie-02.md", "tie-03.md", "tie-04.md"],
         )
         self.assertEqual(self.index.search("未知の質問", 0), [])
+
+    def test_search_skips_zero_vector_without_renormalizing(self):
+        self.index.rebuild()
+        chunk_id = self.store.db.execute(
+            "SELECT id FROM chunks WHERE content LIKE '%期限%'"
+        ).fetchone()[0]
+        self.store.db.execute(
+            "UPDATE chunk_embeddings SET vector=? WHERE chunk_id=?",
+            (struct.pack("<3f", 0.0, 0.0, 0.0), chunk_id),
+        )
+        self.store.db.commit()
+        hits = self.index.search("申請期限", 5)
+        self.assertTrue(all(row["source"] != "deadline.md" for row in hits))
+
+    def test_search_rejects_non_finite_stored_vector(self):
+        self.index.rebuild()
+        chunk_id = self.store.db.execute(
+            "SELECT id FROM chunks WHERE content LIKE '%期限%'"
+        ).fetchone()[0]
+        self.store.db.execute(
+            "UPDATE chunk_embeddings SET vector=? WHERE chunk_id=?",
+            (struct.pack("<3f", float("nan"), 0.0, 0.0), chunk_id),
+        )
+        self.store.db.commit()
+        with self.assertRaisesRegex(RuntimeError, "Non-finite stored embedding"):
+            self.index.search("申請期限", 5)
 
     def test_encoder_batch_cardinality_mismatch_fails_closed(self):
         class ShortEncoder:
