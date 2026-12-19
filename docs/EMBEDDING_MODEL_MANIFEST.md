@@ -53,6 +53,27 @@ The model card specifies the E5 prefixes: `query: ` for queries and
 normalization behavior must be checked against the model's official
 Sentence-Transformers implementation before production adoption.
 
+## Runtime smoke inspection
+
+After placing the two files locally and installing `requirements-embedding.txt`,
+run:
+
+```powershell
+python benchmarks/inspect_embedding_model.py --model-dir models/embedding/multilingual-e5-small --threads 2 --output embedding-model-smoke.json
+```
+
+The smoke tool reports ONNX graph metadata, active execution providers, load time,
+first-query latency, passage batch latency, vector dimensions, finite-value checks,
+L2 norms and a tiny Japanese retrieval sanity check. A failed dimension, shape,
+non-finite or zero-vector check terminates with an error. The tiny ranking check
+is diagnostic only and is not a substitute for the Gold benchmark.
+
+Then run the three-way retrieval benchmark:
+
+```powershell
+python benchmarks/benchmark_embedding_retrieval.py --model-dir models/embedding/multilingual-e5-small --threads 2 --repeats 5 --output embedding-retrieval-benchmark.json
+```
+
 Before enabling the feature on Windows, record:
 1. Python and ONNX Runtime versions, provider list, graph input/output names,
    dtypes and shapes.
