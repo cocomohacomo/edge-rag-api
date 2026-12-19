@@ -1,0 +1,64 @@
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from rag.core import Store
+from rag.embedding_retrieval import EmbeddingIndex, fuse_hybrid_results
+
+
+class FakeEncoder:
+    def encode(self, texts, *, query=False):
+        vectors = []
+        for text in texts:
+            value = text.lower()
+            if "期限" in value or "deadline" in value:
+                vectors.append([1.0, 0.0, 0.0])
+            elif "会議" in value:
+                vectors.append([0.0, 1.0, 0.0])
+            else:
+                vectors.append([0.0, 0.0, 1.0])
+        return vectors
+
+
+class EmbeddingRetrievalTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.tmp.name) / "rag.db")
+        for name, content in [
+            ("deadline.md", "申請期限は12月20日までです。"),
+            ("meeting.md", "会議の担当者は佐藤です。"),
+        ]:
+            self.store.add_document(Path(self.tmp.name) / name, content)
+        self.index = EmbeddingIndex(self.store.db, FakeEncoder())
+
+    def tearDown(self):
+        self.store.close()
+        self.tmp.cleanup()
+
+    def test_sync_and_semantic_search(self):
+        self.assertEqual(self.index.sync_missing(), 2)
+        hits = self.index.search("申請の締切 deadline", 2)
+        self.assertEqual(hits[0]["source"], "deadline.md")
+        self.assertGreaterEqual(hits[0]["embedding_score"], 0.99)
+
+    def test_sync_is_idempotent(self):
+        self.index.sync_missing()
+        self.assertEqual(self.index.sync_missing(), 0)
+
+    def test_rebuild_replaces_index(self):
+        self.index.sync_missing()
+        self.assertEqual(self.index.rebuild(), 2)
+        self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM chunk_embeddings").fetchone()[0], 2)
+
+    def test_hybrid_fusion_keeps_both_channels(self):
+        lexical = [{"path": "a.md", "source": "a.md", "text": "same", "score": 0.7}]
+        semantic = [{"path": "b.md", "source": "b.md", "text": "meaning", "embedding_score": 0.9}]
+        rows = fuse_hybrid_results(lexical, semantic, 5)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["retrieval_channels"], ["lexical"])
+        self.assertEqual(rows[1]["retrieval_channels"], ["semantic"])
+
+
+if __name__ == "__main__":
+    unittest.main()
