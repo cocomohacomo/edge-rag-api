@@ -72,3 +72,6 @@ Both the scale simulation and real-model Gold benchmark report candidate-set siz
 ### Candidate-filter metric boundaries
 
 The real-model benchmark tests candidate caps of 1, 2, 5, 10, 25, 50 and 100. For each cap it reports lexical candidate coverage of the Gold source, exhaustive-semantic top-k overlap, semantic and hybrid Gold recall/MRR, candidate count, and both restricted-embedding latency and complete candidate-path latency. Complete latency includes lexical candidate generation, query encoding, restricted SQLite vector scan, and RRF. A cap is marked effective only when it returns fewer candidates than the indexed chunk count; tiny Gold corpora therefore cannot masquerade as a successful pruning benchmark. The current curated corpus is still a smoke set, so meaningful production conclusions require a larger representative corpus and vocabulary-mismatch cases.
+
+
+Per-query candidate diagnostics are retained in the JSON report (query ID/text, candidate count, lexical Gold coverage, semantic top-k overlap, semantic/hybrid Gold metrics, and embedding/end-to-end latency). Aggregate averages must not hide a vocabulary-mismatch failure on an individual query.
