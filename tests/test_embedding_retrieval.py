@@ -68,6 +68,21 @@ class EmbeddingRetrievalTests(unittest.TestCase):
             self.index._content_hash("申請期限は12月31日までです。"),
         )
 
+
+    def test_sync_prunes_orphaned_vectors(self):
+        self.index.sync_missing()
+        chunk_id = self.store.db.execute(
+            "SELECT id FROM chunks ORDER BY id LIMIT 1"
+        ).fetchone()[0]
+        self.store.db.execute("DELETE FROM chunks WHERE id=?", (chunk_id,))
+        self.store.db.commit()
+        self.assertEqual(self.index.sync_missing(), 0)
+        remaining = self.store.db.execute(
+            "SELECT COUNT(*) FROM chunk_embeddings WHERE chunk_id=?",
+            (chunk_id,),
+        ).fetchone()[0]
+        self.assertEqual(remaining, 0)
+
     def test_rebuild_replaces_index(self):
         self.index.sync_missing()
         self.assertEqual(self.index.rebuild(), 2)
