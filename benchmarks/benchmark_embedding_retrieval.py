@@ -179,6 +179,7 @@ def run_benchmark(
                     "lexical_candidate_gold_coverage": [],
                     "candidate_counts": [],
                     "cases": [],
+                    "challenge_groups": {},
                 }
                 for candidate_size in candidate_sizes
             }
@@ -222,7 +223,29 @@ def run_benchmark(
                         int(any(row["source"] in relevant for row in lexical_candidates))
                     )
                     metrics["candidate_counts"].append(len(candidate_ids))
+                    challenge_type = query_case.get("challenge_type", "unspecified")
+                    group = metrics["challenge_groups"].setdefault(challenge_type, {
+                        "query_count": 0,
+                        "lexical_candidate_gold_coverage": [],
+                        "semantic_gold_recall@5": [],
+                        "hybrid_gold_recall@5": [],
+                        "semantic_topk_overlap": [],
+                    })
+                    group["query_count"] += 1
+                    group["lexical_candidate_gold_coverage"].append(
+                        int(any(row["source"] in relevant for row in lexical_candidates))
+                    )
+                    group["semantic_gold_recall@5"].append(
+                        _rank_metrics([row["source"] for row in restricted], relevant)["recall@5"]
+                    )
+                    group["hybrid_gold_recall@5"].append(
+                        _rank_metrics([row["source"] for row in hybrid], relevant)["recall@5"]
+                    )
+                    group["semantic_topk_overlap"].append(
+                        len(exhaustive_ids & restricted_ids) / max(len(exhaustive_ids), 1)
+                    )
                     metrics["cases"].append({
+                        "challenge_type": challenge_type,
                         "query_id": query_case.get("id"),
                         "query": query,
                         "candidate_count": len(candidate_ids),
@@ -298,6 +321,24 @@ def run_benchmark(
                     "end_to_end_latency_p95_ms": _percentile(
                         values["end_to_end_latencies_ms"], 0.95
                     ),
+                    "challenge_breakdown": {
+                        challenge: {
+                            "query_count": group["query_count"],
+                            "lexical_candidate_gold_coverage": round(
+                                statistics.mean(group["lexical_candidate_gold_coverage"]), 4
+                            ),
+                            "semantic_gold_recall@5": round(
+                                statistics.mean(group["semantic_gold_recall@5"]), 4
+                            ),
+                            "hybrid_gold_recall@5": round(
+                                statistics.mean(group["hybrid_gold_recall@5"]), 4
+                            ),
+                            "semantic_topk_overlap_mean": round(
+                                statistics.mean(group["semantic_topk_overlap"]), 4
+                            ),
+                        }
+                        for challenge, group in values["challenge_groups"].items()
+                    },
                     "cases": values["cases"],
                 }
                 for size, values in candidate_diagnostics.items()
