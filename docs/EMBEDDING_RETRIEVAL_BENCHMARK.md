@@ -17,7 +17,7 @@ python -m pip install -r requirements-embedding.txt
 python benchmarks/benchmark_embedding_retrieval.py --model-dir models/embedding/multilingual-e5-small --threads 2 --repeats 5
 ```
 
-JSON結果にはRecall@1/5/10、MRR、P50/P95、索引構築時間、索引構築直後と検索終了後のRSSを記録する。HybridのP50/P95は語彙検索・埋め込み検索・RRF統合の全工程を含む。モデルロード時間はインデックス構築時間と分離する。Windowsではpsutilが導入されている場合にRSSを記録する。\n\n索引の再構築・差分同期・検索はSQLiteからバッチ単位で読み込み、検索時はtop-k件だけをヒープに保持する。全コーパスのベクトルや本文をPythonのリストへ一括展開しない。これはメモリ使用量を抑える設計上の検証であり、実際のピークRSSや処理時間の保証ではない。
+JSON結果にはRecall@1/5/10、MRR、P50/P95、索引構築時間、索引構築直後と検索終了後のRSSを記録する。HybridのP50/P95は語彙検索・埋め込み検索・RRF統合の全工程を含む。モデルロード時間はインデックス構築時間と分離する。Windowsではpsutilが導入されている場合にRSSを記録する。\n\n索引の再構築・差分同期・検索はSQLiteからバッチ単位で読み込み、検索時は正規化済みベクトルを256件単位で読み込み、top-k件だけをヒープに保持する。NumPyが利用可能な場合はバッチ行列積でスコアを計算し、未導入時は純Pythonのバッチ処理へフォールバックする。保存時にL2正規化を保証するため、検索時に全ベクトルのノルムを再計算しない。全コーパスのベクトルや本文をPythonのリストへ一括展開しない。これはメモリ使用量を抑える設計上の検証であり、実際のピークRSSや処理時間の保証ではない。
 
 ## 採用判定
 
@@ -40,6 +40,6 @@ CIはFakeEncoderでベンチマーク実行経路と指標計算を検証する�
 
 ## GitHub Actions synthetic scale simulation
 
-The feature branch workflow runs `benchmarks/simulate_embedding_scale.py` for 10,000 and 100,000 synthetic documents. It records SQLite seed time, embedding-index build time and throughput, encoder batch bound, process peak RSS, lexical/embedding/hybrid query latency, and top-1 plumbing checks. The JSON is uploaded as the `embedding-scale-simulation` artifact.
+The feature branch workflow runs `benchmarks/simulate_embedding_scale.py` for 10,000 and 100,000 synthetic documents. It records SQLite seed time, embedding-index build time and throughput, encoder batch bound, process peak RSS, lexical/embedding/hybrid query latency, and top-1 plumbing checks. The JSON is uploaded as the `embedding-scale-simulation` artifact. Each query performs one semantic scan; the top-k assertion reuses that result rather than issuing another full scan. Search scores normalized vectors in 256-row SQLite batches using NumPy matrix multiplication when available, with a pure-Python fallback.
 
 This simulation uses a deterministic category-coded 384-dimensional encoder. It validates data-path behavior and approximate algorithmic scaling only. It is not a substitute for multilingual-E5 accuracy, ONNX runtime, Windows/i5 latency, or real corpus evaluation. Do not use its synthetic top-1 accuracy as evidence of semantic retrieval quality.
