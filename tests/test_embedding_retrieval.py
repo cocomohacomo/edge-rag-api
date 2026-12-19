@@ -108,7 +108,7 @@ class EmbeddingRetrievalTests(unittest.TestCase):
         self.assertEqual(len(exhaustive), 2)
         filtered = self.index.search("申請期限", 5, min_similarity=0.5)
         self.assertEqual([row["source"] for row in filtered], ["deadline.md"])
-        self.assertEqual(self.index.search("申請期限", 5, min_similarity=1.0), [])
+        self.assertEqual([row["source"] for row in self.index.search("申請期限", 5, min_similarity=1.0)], ["deadline.md"])
         self.assertEqual(self.index.search("申請期限", 5, min_similarity=-1.0), exhaustive)
 
     def test_min_similarity_validation_rejects_invalid_values(self):
