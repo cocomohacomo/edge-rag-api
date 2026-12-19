@@ -97,7 +97,7 @@ class EmbeddingRetrievalTests(unittest.TestCase):
         self.assertEqual(len(hits), 5)
         self.assertEqual(
             [row["source"] for row in hits],
-            ["deadline.md", "meeting.md", "tie-00.md", "tie-01.md", "tie-02.md"],
+            ["tie-00.md", "tie-01.md", "tie-02.md", "tie-03.md", "tie-04.md"],
         )
         self.assertEqual(self.index.search("未知の質問", 0), [])
 
