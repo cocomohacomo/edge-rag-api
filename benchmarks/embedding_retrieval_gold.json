@@ -379,7 +379,7 @@
       "relevant_sources": [
         "backup_policy.md"
       ],
-      "challenge_type": "hard_negative"
+      "challenge_type": "negation"
     },
     {
       "id": "q40",
@@ -387,7 +387,7 @@
       "relevant_sources": [
         "retention_policy.md"
       ],
-      "challenge_type": "hard_negative"
+      "challenge_type": "quantity"
     },
     {
       "id": "q41",
@@ -395,7 +395,7 @@
       "relevant_sources": [
         "import_spec.md"
       ],
-      "challenge_type": "hard_negative"
+      "challenge_type": "negation"
     },
     {
       "id": "q42",
