@@ -104,3 +104,8 @@ The Gold benchmark now includes a cosine-threshold sweep at 0.2 through 0.8 in 0
 ## Expanded Japanese Gold corpus
 
 The curated regression corpus contains 17 policy/specification documents and 46 Japanese queries. It adds access control, backup/restore, retention, import limits, review workflow, maintenance windows, privacy handling, and export constraints. Challenge labels cover paraphrase, vocabulary mismatch, negation, condition, quantity, deadline, and hard negatives; explicit unanswerable probes are kept separate with `expected_no_answer`. `tests/test_embedding_gold.py` validates source references, unique IDs, challenge coverage, and the minimum corpus size. The corpus is intentionally synthetic and hand-authored: it broadens regression coverage but does not replace an anonymized representative production corpus or a real multilingual-E5 evaluation.
+
+
+## Answerable-only and challenge-stratified metrics
+
+The lexical, embedding-only, and hybrid mode summaries report both the legacy all-query metrics and answerable-only Recall@1/5/10 and MRR. The answerable query count is the number of unique answerable Gold queries; sample count reflects repeated measurements. Each mode also reports challenge-stratified answerable recall/MRR and a separate no-answer retrieval exposure rate. Challenge groups containing only unanswerable probes report null answerable metrics rather than a misleading zero. Use answerable-only metrics to compare retrieval quality, and inspect no-answer exposure separately; neither is a substitute for end-answer factuality/abstention evaluation.
