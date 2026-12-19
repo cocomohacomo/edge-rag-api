@@ -59,7 +59,9 @@ def _rrf(rankings: dict[str, list[dict]]) -> dict[int, float]:
     return scores
 
 
-def search_with_diagnostics(store: Any, query: str, limit: int = 5) -> tuple[list[dict], dict]:
+def search_with_diagnostics(
+    store: Any, query: str, limit: int = 5, *, include_ids: bool = False
+) -> tuple[list[dict], dict]:
     """Fuse expanded FTS, original-query bigrams and literal exact matches.
 
     Candidate generation stays inside SQLite FTS5. It never materializes the
@@ -166,4 +168,4 @@ def search_with_diagnostics(store: Any, query: str, limit: int = 5) -> tuple[lis
     diagnostics["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
     diagnostics["result_count"] = len(selected)
     diagnostics["candidate_count"] = len(ordered)
-    return [{k: v for k, v in row.items() if k != "id"} for row in selected], diagnostics
+    return [dict(row) if include_ids else {k: v for k, v in row.items() if k != "id"} for row in selected], diagnostics
