@@ -1,23 +1,24 @@
 {
   "mode": "offline",
-  "network": {
-    "external_access": false,
-    "model_download": false
-  },
+  "network": {"external_access": false, "model_download": false},
   "database": "storage/database/rag.sqlite3",
-  "chunking": {
-    "size_chars": 420,
-    "overlap_chars": 70
-  },
+  "chunking": {"size_chars": 420, "overlap_chars": 70},
   "retrieval": {
     "top_k": 12,
-    "gate": {
-      "enabled": true,
-      "min_score": 0.08,
-      "min_query_overlap": 0.1,
-      "accepted_top_k": 4
-    },
-    "strategy": "fts5_japanese_bigram_bm25_plus_query_overlap"
+    "gate": {"enabled": true, "min_score": 0.08, "min_query_overlap": 0.1, "accepted_top_k": 4},
+    "strategy": "fts5_japanese_bigram_bm25_plus_query_overlap",
+    "embedding": {
+      "enabled": false,
+      "provider": "onnxruntime",
+      "model": "multilingual-e5-small",
+      "model_dir": "models/embedding/multilingual-e5-small",
+      "dimensions": 384,
+      "max_length": 256,
+      "threads": 2,
+      "batch_size": 32,
+      "top_k": 20,
+      "fusion": "rrf"
+    }
   },
   "answering": {
     "strategy": "evidence_first",
