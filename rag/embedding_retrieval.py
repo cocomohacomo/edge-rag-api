@@ -109,6 +109,9 @@ class EmbeddingIndex:
         return count
 
     def sync_missing(self) -> int:
+        # Remove orphaned vectors even when SQLite foreign-key enforcement was disabled
+        # by the caller's connection.
+        self.db.execute("DELETE FROM chunk_embeddings WHERE chunk_id NOT IN (SELECT id FROM chunks)")
         rows = []
         for row in self.db.execute("""
             SELECT c.id, c.content, e.content_hash
