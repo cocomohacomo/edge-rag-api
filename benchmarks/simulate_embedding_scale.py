@@ -98,7 +98,8 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
             seed_ms = round((time.perf_counter() - seed_started) * 1000, 2)
 
             encoder = SyntheticEncoder()
-            index = EmbeddingIndex(store.db, encoder, batch_size=batch_size)
+            index = EmbeddingIndex(store.db, encoder, batch_size=batch_size, use_numpy=True)
+            python_index = EmbeddingIndex(store.db, encoder, batch_size=batch_size, use_numpy=False)
             build_started = time.perf_counter()
             indexed = index.rebuild()
             build_ms = round((time.perf_counter() - build_started) * 1000, 2)
@@ -107,7 +108,7 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 {"query": marker, "expected": name}
                 for name, marker in CATEGORIES[:query_count]
             ]
-            lexical_ms, semantic_ms, hybrid_ms, hybrid_end_to_end_ms = [], [], [], []
+            lexical_ms, semantic_ms, python_semantic_ms, hybrid_ms, hybrid_end_to_end_ms = [], [], [], [], []
             exact_top1 = {"lexical": 0, "embedding": 0, "hybrid": 0}
             topk_checks = 0
             for case in queries:
@@ -119,6 +120,13 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 started = time.perf_counter()
                 semantic = index.search(case["query"], 7)
                 semantic_ms.append((time.perf_counter() - started) * 1000)
+
+                started = time.perf_counter()
+                python_semantic = python_index.search(case["query"], 7)
+                python_semantic_ms.append((time.perf_counter() - started) * 1000)
+
+                if [row["id"] for row in semantic] != [row["id"] for row in python_semantic]:
+                    raise AssertionError("NumPy and Python search paths returned different rankings")
 
                 started = time.perf_counter()
                 hybrid = fuse_hybrid_results(lexical, semantic, 10)
@@ -155,8 +163,13 @@ def _run_size(count: int, *, query_count: int, batch_size: int) -> dict:
                 "topk_limit_checks_passed": topk_checks == len(queries),
                 "latency": {
                     "lexical": stats(lexical_ms),
-                    "embedding_scan_and_encode": stats(semantic_ms),
-                    "hybrid_end_to_end": stats(hybrid_end_to_end_ms),
+                    "embedding_numpy": stats(semantic_ms),
+                    "embedding_python": stats(python_semantic_ms),
+                    "numpy_speedup_vs_python": round(
+                        statistics.median(python_semantic_ms) /
+                        max(statistics.median(semantic_ms), 1e-9), 3
+                    ),
+                    "hybrid_end_to_end_numpy": stats(hybrid_end_to_end_ms),
                     "rrf_fusion_only": stats(hybrid_ms),
                 },
                 "limitations": [
