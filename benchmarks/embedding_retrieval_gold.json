@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Expanded Japanese retrieval regression corpus with paraphrase, vocabulary-mismatch, negation, condition, quantity, deadline and hard-negative challenges. Synthetic policy/specification documents support repeatable retrieval evaluation; this remains a curated benchmark, not a representative production corpus. Unanswerable probes measure retrieval exposure, not answer-generation abstention.",
+  "description": "Expanded synthetic Japanese operational-policy corpus for retrieval regression. Covers offline software constraints, administrative procedures, access control, records, procurement, leave, travel, incident response, support and training. Includes answerable contrast probes and explicitly unanswerable hard negatives. This curated synthetic set is not a representative production corpus; no-answer retrieval exposure is not answer-generation abstention.",
   "documents": [
     {
       "source": "offline_policy.md",
@@ -69,6 +69,46 @@
     {
       "source": "export_spec.md",
       "text": "検索結果はCSV形式で出力できる。出力対象は最大10,000件で、画像ファイルの一括出力には対応しない。"
+    },
+    {
+      "source": "travel_expense_policy.md",
+      "text": "出張旅費は、公共交通機関の通常運賃を基準に実費を精算する。宿泊費は一泊あたり上限12,000円とし、領収書を提出する。"
+    },
+    {
+      "source": "leave_policy.md",
+      "text": "年次有給休暇の申請は原則として取得希望日の3営業日前までに行う。緊急時は事後申請を認め、所属長の承認を必要とする。"
+    },
+    {
+      "source": "incident_response.md",
+      "text": "情報セキュリティ事故を発見した職員は、速やかに情報管理担当へ報告する。初動対応では端末のネットワーク接続を切り離し、ログを保全する。"
+    },
+    {
+      "source": "account_lifecycle.md",
+      "text": "退職者のシステムアカウントは最終勤務日の終了時までに停止する。異動者の権限は異動日までに新しい所属に合わせて変更する。"
+    },
+    {
+      "source": "procurement_policy.md",
+      "text": "物品購入の見積もりは原則2者以上から取得する。契約金額が100万円以上の場合は、契約担当部署による事前審査を行う。"
+    },
+    {
+      "source": "minutes_policy.md",
+      "text": "会議録は会議終了後5営業日以内に作成し、出席者による内容確認を経て共有フォルダへ保存する。"
+    },
+    {
+      "source": "data_correction_policy.md",
+      "text": "登録情報に誤りがある場合は、修正申請に変更箇所と修正理由を記載する。本人確認が完了した後、管理担当者が内容を更新する。"
+    },
+    {
+      "source": "support_hours.md",
+      "text": "庁内システムの利用者支援窓口は、平日の午前9時から午後5時まで対応する。土日祝日および年末年始は受付を休止する。"
+    },
+    {
+      "source": "document_numbering.md",
+      "text": "公文書の管理番号は年度ごとに採番し、文書分類コードと連番を組み合わせて付与する。採番後の番号変更は原則として行わない。"
+    },
+    {
+      "source": "training_policy.md",
+      "text": "情報セキュリティ研修は年1回実施する。新規採用者は着任後1か月以内に初回研修を受講する。"
     }
   ],
   "queries": [
@@ -428,6 +468,236 @@
     {
       "id": "q46",
       "query": "保守作業の開始時刻と終了時刻は何時ですか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q47",
+      "query": "出張時の電車代や宿泊費はどのように精算しますか",
+      "relevant_sources": [
+        "travel_expense_policy.md"
+      ],
+      "challenge_type": "quantity"
+    },
+    {
+      "id": "q48",
+      "query": "ホテル代はいくらまで認められ、何を提出しますか",
+      "relevant_sources": [
+        "travel_expense_policy.md"
+      ],
+      "challenge_type": "quantity"
+    },
+    {
+      "id": "q49",
+      "query": "休暇を取りたい場合、通常は何日前までに届け出ますか",
+      "relevant_sources": [
+        "leave_policy.md"
+      ],
+      "challenge_type": "deadline"
+    },
+    {
+      "id": "q50",
+      "query": "急な休みは事後に申請できますか。その場合の承認者は誰ですか",
+      "relevant_sources": [
+        "leave_policy.md"
+      ],
+      "challenge_type": "condition"
+    },
+    {
+      "id": "q51",
+      "query": "情報漏えいなどの異常を見つけた際の連絡先と初動を教えてください",
+      "relevant_sources": [
+        "incident_response.md"
+      ],
+      "challenge_type": "vocabulary_mismatch"
+    },
+    {
+      "id": "q52",
+      "query": "事故発生時に証拠となる記録を残すため何をしますか",
+      "relevant_sources": [
+        "incident_response.md"
+      ],
+      "challenge_type": "condition"
+    },
+    {
+      "id": "q53",
+      "query": "退職した職員のログイン権限はいつ無効にしますか",
+      "relevant_sources": [
+        "account_lifecycle.md"
+      ],
+      "challenge_type": "deadline"
+    },
+    {
+      "id": "q54",
+      "query": "部署異動の際、システム上のアクセス権はどう扱いますか",
+      "relevant_sources": [
+        "account_lifecycle.md"
+      ],
+      "challenge_type": "condition"
+    },
+    {
+      "id": "q55",
+      "query": "備品を購入するとき見積書は何社から取る必要がありますか",
+      "relevant_sources": [
+        "procurement_policy.md"
+      ],
+      "challenge_type": "quantity"
+    },
+    {
+      "id": "q56",
+      "query": "100万円以上の契約には追加の確認手続きがありますか",
+      "relevant_sources": [
+        "procurement_policy.md"
+      ],
+      "challenge_type": "condition"
+    },
+    {
+      "id": "q57",
+      "query": "会議の記録は終了後いつまでに作成しますか",
+      "relevant_sources": [
+        "minutes_policy.md"
+      ],
+      "challenge_type": "deadline"
+    },
+    {
+      "id": "q58",
+      "query": "議事録は作成したらすぐ公開してよいですか。確認手順はありますか",
+      "relevant_sources": [
+        "minutes_policy.md"
+      ],
+      "challenge_type": "condition"
+    },
+    {
+      "id": "q59",
+      "query": "登録済みの氏名や住所に間違いがあった場合の直し方は",
+      "relevant_sources": [
+        "data_correction_policy.md"
+      ],
+      "challenge_type": "vocabulary_mismatch"
+    },
+    {
+      "id": "q60",
+      "query": "登録内容の修正は本人確認より先に実施できますか",
+      "relevant_sources": [
+        "data_correction_policy.md"
+      ],
+      "challenge_type": "negation"
+    },
+    {
+      "id": "q61",
+      "query": "システムの問い合わせ窓口は何時まで開いていますか",
+      "relevant_sources": [
+        "support_hours.md"
+      ],
+      "challenge_type": "deadline"
+    },
+    {
+      "id": "q62",
+      "query": "土曜日も利用者サポートを受け付けていますか",
+      "relevant_sources": [
+        "support_hours.md"
+      ],
+      "challenge_type": "negation"
+    },
+    {
+      "id": "q63",
+      "query": "公文書の管理番号はどのような規則で付けますか",
+      "relevant_sources": [
+        "document_numbering.md"
+      ],
+      "challenge_type": "vocabulary_mismatch"
+    },
+    {
+      "id": "q64",
+      "query": "一度発行した文書番号を後から自由に変更できますか",
+      "relevant_sources": [
+        "document_numbering.md"
+      ],
+      "challenge_type": "negation"
+    },
+    {
+      "id": "q65",
+      "query": "セキュリティ教育はどのくらいの頻度で受けますか",
+      "relevant_sources": [
+        "training_policy.md"
+      ],
+      "challenge_type": "paraphrase"
+    },
+    {
+      "id": "q66",
+      "query": "採用されたばかりの職員はいつまでに研修を受ける必要がありますか",
+      "relevant_sources": [
+        "training_policy.md"
+      ],
+      "challenge_type": "deadline"
+    },
+    {
+      "id": "q67",
+      "query": "出張の宿泊費を一泊15,000円まで精算できますか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q68",
+      "query": "年次有給休暇は取得希望日の前日までに申請すれば必ず承認されますか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q69",
+      "query": "セキュリティ事故の報告先として警察の専用窓口が指定されていますか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q70",
+      "query": "退職後30日間はアカウントを利用できますか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q71",
+      "query": "100万円未満の購入でも必ず3者の見積もりが必要ですか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q72",
+      "query": "会議録の保存期間は10年間と定められていますか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q73",
+      "query": "登録情報の修正申請は電子署名が必須ですか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q74",
+      "query": "利用者支援窓口は夜8時まで対応していますか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q75",
+      "query": "公文書の管理番号は年度をまたいで同じ連番を使いますか",
+      "relevant_sources": [],
+      "challenge_type": "hard_negative",
+      "expected_no_answer": true
+    },
+    {
+      "id": "q76",
+      "query": "情報セキュリティ研修は半年ごとに実施しますか",
       "relevant_sources": [],
       "challenge_type": "hard_negative",
       "expected_no_answer": true
