@@ -116,6 +116,37 @@ class EmbeddingRetrievalTests(unittest.TestCase):
         self.index.rebuild()
         self.assertEqual(self.index.search("申請期限", 5, candidate_ids=[]), [])
 
+    def test_empty_candidate_set_skips_query_encoding(self):
+        class CountingEncoder:
+            def __init__(self):
+                self.query_calls = 0
+
+            def encode(self, texts, *, query=False):
+                if query:
+                    self.query_calls += 1
+                return [[1.0, 0.0] for _ in texts]
+
+        encoder = CountingEncoder()
+        index = EmbeddingIndex(self.store.db, encoder)
+        self.assertEqual(index.search("申請期限", 5, candidate_ids=[]), [])
+        self.assertEqual(encoder.query_calls, 0)
+
+    def test_oversized_candidate_set_rejected_before_query_encoding(self):
+        class CountingEncoder:
+            def __init__(self):
+                self.query_calls = 0
+
+            def encode(self, texts, *, query=False):
+                if query:
+                    self.query_calls += 1
+                return [[1.0, 0.0] for _ in texts]
+
+        encoder = CountingEncoder()
+        index = EmbeddingIndex(self.store.db, encoder)
+        with self.assertRaisesRegex(ValueError, "limited to 900"):
+            index.search("申請期限", 5, candidate_ids=range(901))
+        self.assertEqual(encoder.query_calls, 0)
+
     def test_candidate_restricted_search_rejects_oversized_candidate_set(self):
         self.index.rebuild()
         with self.assertRaisesRegex(ValueError, "limited to 900"):
