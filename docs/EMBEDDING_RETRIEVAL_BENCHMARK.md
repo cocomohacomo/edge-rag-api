@@ -17,7 +17,7 @@ python -m pip install -r requirements-embedding.txt
 python benchmarks/benchmark_embedding_retrieval.py --model-dir models/embedding/multilingual-e5-small --threads 2 --repeats 5
 ```
 
-JSON結果にはRecall@1/5/10、MRR、P50/P95、索引構築時間、RSSを記録する。モデルロード時間はインデックス構築時間と分離する。Windowsではpsutilが導入されている場合にRSSを記録する。
+JSON結果にはRecall@1/5/10、MRR、P50/P95、索引構築時間、索引構築直後と検索終了後のRSSを記録する。HybridのP50/P95は語彙検索・埋め込み検索・RRF統合の全工程を含む。モデルロード時間はインデックス構築時間と分離する。Windowsではpsutilが導入されている場合にRSSを記録する。\n\n索引の再構築・差分同期・検索はSQLiteからバッチ単位で読み込み、検索時はtop-k件だけをヒープに保持する。全コーパスのベクトルや本文をPythonのリストへ一括展開しない。これはメモリ使用量を抑える設計上の検証であり、実際のピークRSSや処理時間の保証ではない。
 
 ## 採用判定
 
