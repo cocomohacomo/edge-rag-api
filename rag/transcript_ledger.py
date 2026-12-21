@@ -154,15 +154,17 @@ def build_transcript_ledger(
                     pronoun = _PRONOUN_TARGET_RE.search(analysis.text)
                     candidates = [
                         candidate for candidate in claims
-                        if candidate.topic_id == claim.topic_id
-                        and candidate.status == "supported"
+                        if candidate.status == "supported"
                         and candidate.kind not in {"correction_marker", "withdrawal_marker"}
                     ]
                     target_text = explicit.group("target").strip() if explicit else None
                     if target_text and target_text not in {"それ", "その提案", "その案"}:
                         candidates = [candidate for candidate in candidates if target_text in candidate.text]
                     elif pronoun:
-                        candidates = [candidate for candidate in candidates if candidate.kind == "proposal"]
+                        candidates = [
+                            candidate for candidate in candidates
+                            if candidate.topic_id == claim.topic_id and candidate.kind == "proposal"
+                        ]
                     else:
                         candidates = []
                     if len(candidates) == 1:
