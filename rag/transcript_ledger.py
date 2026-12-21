@@ -45,7 +45,7 @@ _RELATION_RULES = (
 _CORRECTION_RE = re.compile(r"(?:訂正します|正しくは|言い直します|ではなく|じゃなくて|というより)")
 _CORRECTION_MARKER_RE = re.compile(r"^(?:訂正します|正しくは|言い直します)[。！!]*$")
 _WITHDRAW_RE = re.compile(r"(?:撤回します|取り下げます|取り消します)")
-_POSITION_RE = re.compile(r"(?:賛成|同意|支持|反対|異議|賛成できません)")
+_POSITION_RE = re.compile(r"(?:賛成できません|反対|異議|賛成|同意|支持)")
 _EXPLICIT_POSITION_TARGET_RE = re.compile(
     r"(?P<target>[^、。！？!?]{1,32}?)(?:について|に対して|の提案に|に)(?:は)?"
     r"(?:賛成|同意|支持|反対|異議|賛成できません)"
