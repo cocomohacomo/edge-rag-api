@@ -37,8 +37,6 @@ class TranscriptLedger:
 
 
 _RELATION_RULES = (
-    ("opposes", re.compile(r"(?:反対です|賛成できません|異議があります|しかし|それは違います|ではありません)")),
-    ("supports", re.compile(r"(?:賛成です|同意します|おっしゃる通り|その通りです|支持します)")),
     ("refines", re.compile(r"(?:補足します|具体的には|詳細には|正確には|加えて)")),
     ("decides", re.compile(r"(?:決定します|決定しました|ことにします|ことになりました|採用します)")),
     ("conditional_on", re.compile(r"(?:場合に限り|を条件に|であれば|ならば|場合は)")),
@@ -47,6 +45,12 @@ _RELATION_RULES = (
 _CORRECTION_RE = re.compile(r"(?:訂正します|正しくは|言い直します|ではなく|じゃなくて|というより)")
 _CORRECTION_MARKER_RE = re.compile(r"^(?:訂正します|正しくは|言い直します)[。！!]*$")
 _WITHDRAW_RE = re.compile(r"(?:撤回します|取り下げます|取り消します)")
+_POSITION_RE = re.compile(r"(?:賛成|同意|支持|反対|異議|賛成できません)")
+_EXPLICIT_POSITION_TARGET_RE = re.compile(
+    r"(?P<target>[^、。！？!?]{1,32}?)(?:について|に対して|の提案に|に)(?:は)?"
+    r"(?:賛成|同意|支持|反対|異議|賛成できません)"
+)
+_PRONOUN_TARGET_RE = re.compile(r"(?:それ|その提案|その案|先ほどの提案|先ほどの案)")
 
 
 def _evidence(item: TopicUtterance) -> EvidenceRef:
@@ -145,6 +149,31 @@ def build_transcript_ledger(
                         relation=matched[0],
                         evidence=claim.evidence,
                     ))
+                elif _POSITION_RE.search(analysis.text):
+                    explicit = _EXPLICIT_POSITION_TARGET_RE.search(analysis.text)
+                    pronoun = _PRONOUN_TARGET_RE.search(analysis.text)
+                    candidates = [
+                        candidate for candidate in claims
+                        if candidate.topic_id == claim.topic_id
+                        and candidate.status == "supported"
+                        and candidate.kind not in {"correction_marker", "withdrawal_marker"}
+                    ]
+                    target_text = explicit.group("target").strip() if explicit else None
+                    if target_text and target_text not in {"それ", "その提案", "その案"}:
+                        candidates = [candidate for candidate in candidates if target_text in candidate.text]
+                    elif pronoun:
+                        candidates = [candidate for candidate in candidates if candidate.kind == "proposal"]
+                    else:
+                        candidates = []
+                    if len(candidates) == 1:
+                        cue = _POSITION_RE.search(analysis.text).group(0)
+                        relation_name = "opposes" if cue in {"反対", "異議", "賛成できません"} else "supports"
+                        relations.append(ClaimRelation(
+                            source_claim_id=candidates[0].claim_id,
+                            target_claim_id=claim.claim_id,
+                            relation=relation_name,
+                            evidence=claim.evidence,
+                        ))
 
             claims.append(claim)
             if correction_marker and prior_substantive is not None and prior_substantive.speaker_id == claim.speaker_id:
