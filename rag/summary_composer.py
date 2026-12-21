@@ -224,6 +224,15 @@ def compose_summary(ledger: TranscriptLedger) -> SummaryResult:
                     text=claim.text, reason=claim.kind,
                     claim_id=claim.claim_id, evidence=claim.evidence,
                 ))
+            elif re.search(r"(?:賛成|同意|支持|反対|異議|賛成できません)", claim.text) and (
+                claim.claim_id not in relation_by_target
+            ):
+                unresolved.append(UnresolvedSummary(
+                    text=claim.text,
+                    reason="agreement_target_unresolved",
+                    claim_id=claim.claim_id,
+                    evidence=claim.evidence,
+                ))
             elif claim.kind == "condition" or "conditional_on" in claim.kind:
                 conditions.append(UnresolvedSummary(
                     text=claim.text, reason="condition",
