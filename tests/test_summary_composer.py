@@ -75,6 +75,57 @@ class SummaryComposerTests(unittest.TestCase):
             {"supports", "opposes"},
         )
 
+    def test_bare_agreement_is_not_linked_by_adjacency(self):
+        _, ledger, result = self._compose({
+            "transcript_id": "meeting-bare-agreement",
+            "segments": [
+                {"segment_id": "s1", "speaker_id": "spk1", "text": "新方式を提案します。"},
+                {"segment_id": "s2", "speaker_id": "spk2", "text": "賛成です。"},
+            ],
+        })
+        self.assertFalse(any(r.relation == "supports" for r in ledger.relations))
+        self.assertTrue(any(item.reason == "agreement_target_unresolved"
+                            for item in result.structured_summary.unresolved_items))
+
+    def test_explicit_named_subject_links_to_matching_claim(self):
+        _, ledger, result = self._compose({
+            "transcript_id": "meeting-explicit-target",
+            "segments": [
+                {"segment_id": "s1", "speaker_id": "spk1", "text": "新方式を提案します。"},
+                {"segment_id": "s2", "speaker_id": "spk2", "text": "新方式に賛成です。"},
+            ],
+        })
+        relation = next(r for r in ledger.relations if r.relation == "supports")
+        self.assertEqual(relation.source_claim_id, "claim-000001")
+        self.assertTrue(any(item.position_type == "agreement"
+                            for item in result.structured_summary.speaker_positions))
+
+    def test_ambiguous_pronoun_does_not_choose_between_multiple_proposals(self):
+        _, ledger, result = self._compose({
+            "transcript_id": "meeting-ambiguous-agreement",
+            "segments": [
+                {"segment_id": "s1", "speaker_id": "spk1", "text": "新方式を提案します。"},
+                {"segment_id": "s2", "speaker_id": "spk2", "text": "別案を提案します。"},
+                {"segment_id": "s3", "speaker_id": "spk3", "text": "その提案には賛成です。"},
+            ],
+        })
+        self.assertFalse(any(r.relation == "supports" for r in ledger.relations))
+        self.assertTrue(any(item.reason == "agreement_target_unresolved"
+                            for item in result.structured_summary.unresolved_items))
+
+    def test_explicit_disagreement_uses_named_target(self):
+        _, ledger, result = self._compose({
+            "transcript_id": "meeting-explicit-disagreement",
+            "segments": [
+                {"segment_id": "s1", "speaker_id": "spk1", "text": "新方式を提案します。"},
+                {"segment_id": "s2", "speaker_id": "spk2", "text": "新方式には反対です。"},
+            ],
+        })
+        relation = next(r for r in ledger.relations if r.relation == "opposes")
+        self.assertEqual(relation.source_claim_id, "claim-000001")
+        self.assertTrue(any(item.position_type == "disagreement"
+                            for item in result.structured_summary.speaker_positions))
+
     def test_superseded_claim_is_not_presented_as_current_summary(self):
         _, ledger, result = self._compose({
             "transcript_id": "meeting-4",
